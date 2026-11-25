@@ -15,6 +15,8 @@ combine_ccp2_runs(
   is_paired_end = TRUE,
   is_stranded = TRUE,
   cpus = 1,
+  strand_specific = 0L,
+  lin_count_unspliced = FALSE,
   gtf_file = "auto",
   groups = NULL,
   ...
@@ -46,7 +48,11 @@ to be kept. 2 by default.}
 \item{recycle_existing_lincount}{a logical indicating whether to use
 previously computed backsplice linear alignment read count files and only
 compute the possible missed backsplices that have been detected only in
-other samples (default: \code{TRUE}).}
+other samples (default: \code{TRUE}). If \code{FALSE}, the fragments
+linearly spliced on the backsplice ends are counted from the HISAT2 BAM
+files with \code{\link[=add_lin_bks_counts]{add_lin_bks_counts()}} (requires \code{merge_circs = TRUE}).
+To add them later to an object made with \code{merge_lin_bks = FALSE},
+call \code{\link[=add_lin_bks_counts]{add_lin_bks_counts()}} on it.}
 
 \item{is_paired_end}{logical indicating if the linear alignments are
 paired-end (default: \code{TRUE})}
@@ -55,6 +61,16 @@ paired-end (default: \code{TRUE})}
 
 \item{cpus}{integer indicating the number of parallel threads to use. 1 by
 default.}
+
+\item{strand_specific}{library strandedness used when
+\code{recycle_existing_lincount = FALSE}, as in featureCounts: 0
+unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).
+Strand filtering applies only to circRNA IDs carrying a strand
+(\code{is_stranded = TRUE}).}
+
+\item{lin_count_unspliced}{when \code{recycle_existing_lincount = FALSE},
+also count unspliced fragments crossing the backsplice ends (default:
+\code{FALSE}).}
 
 \item{gtf_file}{the path of the Ensemble GTF gene annotation file;
 \code{auto} will use the GTF path from the vars.py file; \code{NULL} will
