@@ -12,7 +12,8 @@ add_lin_bks_counts(
   count_unspliced = FALSE,
   groups = NULL,
   overwrite = FALSE,
-  progress = TRUE
+  progress = TRUE,
+  recycle = TRUE
 )
 }
 \arguments{
@@ -37,6 +38,8 @@ if any.}
 \code{lin_read_count_mt} is already set).}
 
 \item{progress}{Show a progress bar (one step per BAM file x chromosome).}
+
+\item{recycle}{Reuse stored per-project counts (default \code{TRUE}).}
 }
 \value{
 \code{combined_prjs} with \code{lin_read_count_mt} set: a \code{data.table} with
@@ -49,12 +52,13 @@ Counts the fragments linearly spliced on the backsplice ends with
 \code{\link[=compute_lin_bks_counts]{compute_lin_bks_counts()}} and stores them in \code{lin_read_count_mt}. Use it to
 add (or recompute) the linear counts of an object made by
 \code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}}, e.g. one created with \code{merge_lin_bks = FALSE}.
-\code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}} itself calls this function when
-\code{recycle_existing_lincount = FALSE}.
+\code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}} itself calls this function.
 }
 \details{
 All circRNAs of \code{circ_read_count_mt} are counted in all samples, also in
-those where the circRNA was not detected.
+those where the circRNA was not detected. With \code{recycle = TRUE}, counts
+stored in the projects by \code{\link[=write_lin_bks_counts]{write_lin_bks_counts()}} are reused and only the
+missing circRNA x sample pairs are counted.
 }
 \examples{
 \dontrun{

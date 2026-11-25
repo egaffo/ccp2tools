@@ -17,6 +17,8 @@ combine_ccp2_runs(
   cpus = 1,
   strand_specific = 0L,
   lin_count_unspliced = FALSE,
+  lin_count_method = c("junction", "ccp2_legacy"),
+  progress = TRUE,
   gtf_file = "auto",
   groups = NULL,
   ...
@@ -46,13 +48,14 @@ must be identified by. 2 by default.}
 to be kept. 2 by default.}
 
 \item{recycle_existing_lincount}{a logical indicating whether to use
-previously computed backsplice linear alignment read count files and only
-compute the possible missed backsplices that have been detected only in
-other samples (default: \code{TRUE}). If \code{FALSE}, the fragments
-linearly spliced on the backsplice ends are counted from the HISAT2 BAM
-files with \code{\link[=add_lin_bks_counts]{add_lin_bks_counts()}} (requires \code{merge_circs = TRUE}).
-To add them later to an object made with \code{merge_lin_bks = FALSE},
-call \code{\link[=add_lin_bks_counts]{add_lin_bks_counts()}} on it.}
+previously computed backsplice linear counts stored in the projects and
+only compute those missing, typically for circRNAs detected only in other
+projects (default: \code{TRUE}). With \code{lin_count_method =
+"junction"}, stored counts are the \code{bks_lin_frag_counts.csv} files
+written by \code{\link[=write_lin_bks_counts]{write_lin_bks_counts()}}; projects without them are counted
+from their HISAT2 BAM files. If \code{FALSE}, all counts are recomputed.
+To add the counts later to an object made with \code{merge_lin_bks =
+FALSE}, call \code{\link[=add_lin_bks_counts]{add_lin_bks_counts()}} on it.}
 
 \item{is_paired_end}{logical indicating if the linear alignments are
 paired-end (default: \code{TRUE})}
@@ -71,6 +74,15 @@ Strand filtering applies only to circRNA IDs carrying a strand
 \item{lin_count_unspliced}{when \code{recycle_existing_lincount = FALSE},
 also count unspliced fragments crossing the backsplice ends (default:
 \code{FALSE}).}
+
+\item{lin_count_method}{\code{"junction"} (default): fragments linearly
+spliced on the backsplice ends, see \code{\link[=compute_lin_bks_counts]{compute_lin_bks_counts()}};
+\code{"ccp2_legacy"}: CirComPara2's own \code{ccp_bks_linexp.csv}
+counts (bedtools-based, read units), recycled as they are. The two
+methods give different numbers and are never mixed.}
+
+\item{progress}{show a progress bar while counting the backsplice linear
+counts (default: \code{TRUE}).}
 
 \item{gtf_file}{the path of the Ensemble GTF gene annotation file;
 \code{auto} will use the GTF path from the vars.py file; \code{NULL} will

@@ -190,6 +190,67 @@ count_bks_linear_one_bam <- function(bam_file, circ,
   cnt[]
 }
 
+## ---- parallel runner -----------------------------------------------------
+
+#' Run counting tasks in parallel, one job per BAM file x chromosome
+#'
+#' Smaller jobs give a finer progress bar, better load balance across workers
+#' and lower peak memory (only one chromosome's boundary reads are in RAM per
+#' worker). Results do not depend on how circRNAs are split into jobs: both
+#' ends of a circRNA lie on the same chromosome and counts are computed per
+#' circRNA.
+#'
+#' @param tasks List of `list(sample, bam, circ)`, `circ` from
+#'   parse_circ_ids(); a task may hold any subset of circRNAs.
+#' @inheritParams count_bks_linear_reads
+#' @returns Long data.table: sample, circ_id, lin_start, lin_end, lin_any.
+#' @noRd
+.run_lin_jobs <- function(tasks, strand_specific, count_unspliced,
+                          cpus = 1L, progress = TRUE, verbose = TRUE) {
+  jobs <- unlist(lapply(tasks, function(tk) {
+    by_chr <- split(tk$circ, by = "chr")
+    lapply(by_chr, function(cc) list(sample = tk$sample, bam = tk$bam,
+                                     chr = cc$chr[1], circ = cc))
+  }), recursive = FALSE, use.names = FALSE)
+  if (!length(jobs))
+    return(data.table(sample = character(), circ_id = character(),
+                      lin_start = integer(), lin_end = integer(),
+                      lin_any = integer()))
+  ## largest jobs first, so that long jobs do not end up last
+  jobs <- jobs[order(-vapply(jobs, function(j) nrow(j$circ), integer(1)))]
+
+  cpus <- max(1L, as.integer(cpus))
+  bpparam <- if (cpus > 1L) {
+    BiocParallel::MulticoreParam(workers = cpus, tasks = length(jobs),
+                                 progressbar = progress)
+  } else {
+    BiocParallel::SerialParam(progressbar = progress)
+  }
+  if (verbose)
+    message(format(Sys.time(), "[%H:%M:%S] "), "Counting ",
+            sum(vapply(tasks, function(tk) nrow(tk$circ), integer(1))),
+            " circRNA x sample pairs in ", length(tasks), " BAM files: ",
+            length(jobs), " jobs on ", BiocParallel::bpnworkers(bpparam),
+            " worker(s)")
+  t0 <- Sys.time()
+
+  res <- BiocParallel::bplapply(jobs, function(j) {
+    tryCatch(
+      count_bks_linear_one_bam(j$bam, j$circ,
+                               strand_specific = strand_specific,
+                               count_unspliced = count_unspliced
+      )[, sample := j$sample],
+      error = function(e)
+        stop("sample ", j$sample, ", ", j$chr, ": ", conditionMessage(e),
+             call. = FALSE))
+  }, BPPARAM = bpparam)
+
+  if (verbose)
+    message(format(Sys.time(), "[%H:%M:%S] "), "Done in ",
+            format(round(difftime(Sys.time(), t0), 1)))
+  data.table::setcolorder(rbindlist(res), "sample")[]
+}
+
 ## ---- many BAMs ---------------------------------------------------------------
 
 #' Count linear fragments at the backsplice ends across BAM files
@@ -231,50 +292,14 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
     stop("BAM index (.bai) missing for: ",
          paste(bam_files[miss_idx], collapse = ", "), call. = FALSE)
 
-  ## ---- jobs: one per BAM x chromosome ------------------------------------
-  ## Smaller jobs give a finer progress bar, better load balance across
-  ## workers and lower peak memory (only one chromosome's boundary reads are
-  ## in RAM per worker). Results are identical: both ends of a circRNA lie
-  ## on the same chromosome and counts are computed per circRNA.
-  circ_by_chr <- split(circ, by = "chr")
-  ## largest chromosomes first, so that long jobs do not end up last
-  circ_by_chr <- circ_by_chr[order(-vapply(circ_by_chr, nrow, integer(1)))]
-  jobs <- data.table::CJ(sample = names(bam_files), chr = names(circ_by_chr),
-                         sorted = FALSE)
+  tasks <- lapply(names(bam_files), function(smp)
+    list(sample = smp, bam = bam_files[[smp]], circ = circ))
+  res <- .run_lin_jobs(tasks, strand_specific = strand_specific,
+                       count_unspliced = count_unspliced, cpus = cpus,
+                       progress = progress, verbose = verbose)
 
-  cpus <- max(1L, as.integer(cpus))
-  bpparam <- if (cpus > 1L) {
-    BiocParallel::MulticoreParam(workers = cpus, tasks = nrow(jobs),
-                                 progressbar = progress)
-  } else {
-    BiocParallel::SerialParam(progressbar = progress)
-  }
-  if (verbose)
-    message(format(Sys.time(), "[%H:%M:%S] "), "Counting ", nrow(circ),
-            " circRNAs on ", length(circ_by_chr), " chromosomes in ",
-            length(bam_files), " BAM files: ", nrow(jobs), " jobs on ",
-            BiocParallel::bpnworkers(bpparam), " worker(s)")
-  t0 <- Sys.time()
-
-  res <- BiocParallel::bplapply(seq_len(nrow(jobs)), function(i) {
-    smp <- jobs$sample[i]
-    chr <- jobs$chr[i]
-    tryCatch(
-      count_bks_linear_one_bam(bam_files[[smp]], circ_by_chr[[chr]],
-                               strand_specific = strand_specific,
-                               count_unspliced = count_unspliced),
-      error = function(e)
-        stop("sample ", smp, ", ", chr, ": ", conditionMessage(e),
-             call. = FALSE))
-  }, BPPARAM = bpparam)
-
-  if (verbose)
-    message(format(Sys.time(), "[%H:%M:%S] "), "Done in ",
-            format(round(difftime(Sys.time(), t0), 1)))
-
-  ## back to one table per sample, circRNAs in input order
-  res <- split(rbindlist(Map(function(r, smp) r[, sample := smp],
-                             res, jobs$sample)), by = "sample", keep.by = FALSE)
+  ## one table per sample, circRNAs in input order
+  res <- split(res, by = "sample", keep.by = FALSE)
   res <- lapply(res[names(bam_files)],
                 function(r) r[circ[, .(circ_id)], on = "circ_id"])
 
@@ -284,6 +309,85 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
   counts <- counts[circ[, .(circ_id)], on = "circ_id"]
   setcolorder(counts, c("circ_id", names(bam_files)))
   list(counts = counts, by_end = by_end[])
+}
+
+## ---- stored per-project counts ---------------------------------------------
+
+## Counting-method tag written with stored counts. Bump it whenever the
+## counting rule changes, so that old stored counts are not recycled.
+.LIN_METHOD <- "junction_v1"
+## File name of stored counts in a CirComPara2 project
+.LIN_FILE <- "bks_lin_frag_counts.csv"
+
+#' Write linear backsplice-end counts in the stored (recyclable) format
+#'
+#' Counts with [count_bks_linear_reads()] and writes a long table that
+#' [compute_lin_bks_counts()] and [add_lin_bks_counts()] can recycle when
+#' projects are combined. Meant to be run for each CirComPara2 project (e.g.
+#' by `R/Rscripts/bks_linear_read_count.R`), on all circRNAs detected in it.
+#'
+#' Columns: `sample_id`, `circ_id`, `lin_start`, `lin_end`, `lin_any`, and the
+#' counting settings `method`, `strand_specific`, `count_unspliced`, so that
+#' counts made with other settings or another counting rule are never mixed.
+#' All circRNA x sample pairs are written, zeros included: a missing pair
+#' means "not counted", not zero.
+#'
+#' @param out_file Output path; a `.gz` suffix compresses it.
+#' @inheritParams count_bks_linear_reads
+#' @returns The written table, invisibly.
+#' @seealso [read_lin_bks_counts()], [compute_lin_bks_counts()]
+#' @export
+write_lin_bks_counts <- function(circ_ids, bam_files,
+                                 out_file = "bks_lin_frag_counts.csv",
+                                 strand_specific = 0L,
+                                 count_unspliced = FALSE,
+                                 cpus = 1L, progress = TRUE) {
+  res <- count_bks_linear_reads(circ_ids, bam_files,
+                                strand_specific = strand_specific,
+                                count_unspliced = count_unspliced,
+                                cpus = cpus, progress = progress)$by_end
+  data.table::setnames(res, "sample", "sample_id")
+  res[, `:=`(method          = .LIN_METHOD,
+             strand_specific = as.integer(strand_specific),
+             count_unspliced = count_unspliced)]
+  data.table::fwrite(res, out_file)
+  invisible(res[])
+}
+
+#' Read stored linear backsplice-end counts from CirComPara2 projects
+#'
+#' @param files CirComPara2 project directories (searched recursively) or the
+#'   count files themselves.
+#' @param pattern File-name pattern of the stored counts.
+#' @returns A long `data.table` as written by [write_lin_bks_counts()], plus
+#'   `file` (the source file); `NULL` if no file is found.
+#' @export
+read_lin_bks_counts <- function(
+    files, pattern = "^bks_lin_frag_counts\\.csv(\\.gz)?$") {
+  is_file <- utils::file_test("-f", files)
+  found <- c(files[is_file],
+             unlist(lapply(files[!is_file], dir, pattern = pattern,
+                           full.names = TRUE, recursive = TRUE)))
+  if (!length(found))
+    return(NULL)
+  data.table::rbindlist(lapply(found, function(f)
+    data.table::fread(f, colClasses = list(character = c("sample_id",
+                                                         "circ_id")))
+    [, file := f]), use.names = TRUE, fill = TRUE)
+}
+
+#' Matching key of circRNA IDs for recycled counts
+#'
+#' Coordinates only when the library is unstranded (counts do not depend on
+#' the circRNA strand, which combine_ccp2_runs() may re-assign); coordinates
+#' and strand otherwise.
+#' @noRd
+.lin_key <- function(circ_ids, strand_specific) {
+  pc <- parse_circ_ids(circ_ids)   # unique IDs
+  key <- paste0(pc$chr, ":", pc$start0, "-", pc$end)
+  if (strand_specific > 0L)
+    key <- paste0(key, ":", pc$strand)
+  stats::setNames(key, pc$circ_id)[as.character(circ_ids)]
 }
 
 ## ---- CirComPara2 projects -------------------------------------------------
@@ -296,8 +400,15 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
 #' [count_bks_linear_reads()]). Soft-clipped backsplice reads and
 #' circRNA-internal reads are never counted.
 #'
+#' With `recycle = TRUE`, counts stored in the projects by
+#' [write_lin_bks_counts()] are reused, and only the circRNA x sample pairs
+#' missing from them (typically circRNAs detected in other projects) are
+#' counted from the BAM files. Stored counts are reused only if made with the
+#' same counting rule, `strand_specific` and `count_unspliced`; the result is
+#' then identical to counting everything from scratch.
+#'
 #' @param files CirComPara2 project directories (searched recursively for
-#'   `bam_pattern`), or BAM files.
+#'   `bam_pattern` and for stored counts), or BAM files.
 #' @param circ_ids circRNA IDs, *chr:start-end* or *chr:start-end:strand*
 #'   (BED coordinates).
 #' @param is_stranded Kept for compatibility. The circRNA strand is taken from
@@ -316,10 +427,15 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
 #' @param bam_pattern Regular expression of the BAM file names, stripped to
 #'   get the sample names.
 #' @param progress Show a progress bar (one step per BAM file x chromosome).
+#' @param recycle Reuse stored counts and count only the missing pairs
+#'   (default `FALSE`).
+#' @param samples Optional sample IDs (after `groups`) to return; other
+#'   samples are neither counted nor returned.
 #'
 #' @returns A `data.table` with `circ_id` (in the order of `circ_ids`) and one
 #'   numeric column per sample: fragments linearly spliced at either end.
-#' @seealso [count_bks_linear_reads()], [combine_ccp2_runs()]
+#' @seealso [count_bks_linear_reads()], [add_lin_bks_counts()],
+#'   [write_lin_bks_counts()]
 #' @export
 compute_lin_bks_counts <- function(files,
                                    circ_ids,
@@ -330,52 +446,108 @@ compute_lin_bks_counts <- function(files,
                                    count_unspliced = FALSE,
                                    groups = NULL,
                                    bam_pattern = "_hisat2\\.bam$",
-                                   progress = TRUE) {
-  ## ---- locate the HISAT2 BAM files --------------------------------------
+                                   progress = TRUE,
+                                   recycle = FALSE,
+                                   samples = NULL) {
+  strand_specific <- as.integer(strand_specific)
+  circ <- parse_circ_ids(circ_ids)          # unique, input order
+  circ$key <- .lin_key(circ$circ_id, strand_specific)
+
+  ## ---- locate the HISAT2 BAM files (named by chunk) ----------------------
   is_bam <- grepl("\\.bam$", files) & utils::file_test("-f", files)
-  bam_files <- if (all(is_bam)) {
-    files
-  } else {
-    unlist(lapply(files, dir, pattern = bam_pattern,
-                  full.names = TRUE, recursive = TRUE))
-  }
-  if (!length(bam_files))
-    stop("no BAM file matching '", bam_pattern, "' found", call. = FALSE)
+  bam_files <- c(files[is_bam],
+                 unlist(lapply(files[!is_bam], dir, pattern = bam_pattern,
+                               full.names = TRUE, recursive = TRUE)))
   names(bam_files) <- sub("\\.bam$", "", sub(bam_pattern, "",
                                               basename(bam_files)))
-  message("Counting linearly spliced fragments on the backsplice ends of ",
-          length(circ_ids), " circRNAs in ", length(bam_files),
-          " BAM files...")
+  if (anyDuplicated(names(bam_files)))
+    stop("duplicated BAM sample names: ",
+         paste(unique(names(bam_files)[duplicated(names(bam_files))]),
+               collapse = ", "), call. = FALSE)
 
-  lin <- count_bks_linear_reads(circ_ids, bam_files,
-                                strand_specific = strand_specific,
-                                count_unspliced = count_unspliced,
-                                cpus = cpus,
-                                progress = progress)$counts
-
-  ## ---- sum sample chunks (e.g. lanes) -----------------------------------
-  if (!is.null(groups)) {
-    chunk2sample <- stats::setNames(as.character(groups[, 1]),
-                                    rownames(groups))
-    miss <- setdiff(names(bam_files), names(chunk2sample))
-    if (length(miss))
-      stop("BAM files without a group: ", paste(miss, collapse = ", "),
-           call. = FALSE)
-    long <- data.table::melt(lin, id.vars = "circ_id",
-                             variable.name = "chunk",
-                             value.name = "lin.reads",
-                             variable.factor = FALSE)
-    long[, sample_id := chunk2sample[chunk]]
-    lin <- data.table::dcast(long, circ_id ~ sample_id,
-                             value.var = "lin.reads", fun.aggregate = sum)
-    lin <- lin[data.table::data.table(circ_id = unique(circ_ids)),
-               on = "circ_id"]
-    message("The linear counts of sample splits have been merged")
+  ## ---- recycle stored counts ---------------------------------------------
+  stored <- NULL
+  if (recycle && any(!is_bam)) {
+    stored <- read_lin_bks_counts(files[!is_bam])
+    if (!is.null(stored)) {
+      same <- stored$method == .LIN_METHOD &
+        stored$strand_specific == strand_specific &
+        stored$count_unspliced == count_unspliced
+      if (any(!same))
+        message("Not recycling stored counts made with other settings in: ",
+                paste(unique(stored$file[!same]), collapse = ", "))
+      stored <- stored[same]
+      ## NB: not inside stored[...], where `strand_specific` is a column
+      stored$key <- .lin_key(stored$circ_id, strand_specific)
+      stored <- stored[key %in% circ$key]
+      dup <- duplicated(stored, by = c("sample_id", "key"))
+      if (any(dup))
+        warning("sample(s) stored in more than one file, using the first: ",
+                paste(unique(stored$sample_id[dup]), collapse = ", "),
+                call. = FALSE)
+      stored <- stored[!dup, .(chunk = sample_id, key, lin_any)]
+    }
   }
 
-  ## numeric, as merge_lin_bks_counts() (no integer overflow downstream)
-  smp <- setdiff(names(lin), "circ_id")
-  lin[, (smp) := lapply(.SD, as.numeric), .SDcols = smp]
+  ## ---- chunks to report ----------------------------------------------------
+  chunks <- union(names(bam_files), stored$chunk)
+  chunk2sample <- if (is.null(groups)) {
+    stats::setNames(chunks, chunks)
+  } else {
+    stats::setNames(as.character(groups[, 1]), rownames(groups))
+  }
+  no_group <- setdiff(chunks, names(chunk2sample))
+  if (length(no_group)) {
+    if (is.null(samples))
+      stop("chunks without a group: ", paste(no_group, collapse = ", "),
+           call. = FALSE)
+    chunks <- setdiff(chunks, no_group)   # not requested anyway
+  }
+  if (!is.null(samples))
+    chunks <- chunks[chunk2sample[chunks] %in% samples]
+  if (!length(chunks))
+    stop("no BAM file or stored count found for the requested samples",
+         call. = FALSE)
+
+  ## ---- what is missing ------------------------------------------------------
+  target <- data.table::CJ(chunk = chunks, key = circ$key, sorted = FALSE)
+  if (!is.null(stored)) {
+    target <- stored[target, on = c("chunk", "key")]
+  } else {
+    target[, lin_any := NA_integer_]
+  }
+  todo <- target[is.na(lin_any), .(key = list(key)), by = chunk]
+  if (recycle)
+    message("Recycled ", sum(!is.na(target$lin_any)), " of ", nrow(target),
+            " circRNA x sample counts; counting the other ",
+            sum(is.na(target$lin_any)), " in ", nrow(todo), " BAM files")
+
+  no_bam <- setdiff(todo$chunk, names(bam_files))
+  if (length(no_bam))
+    stop("BAM file needed but not found for: ", paste(no_bam, collapse = ", "),
+         call. = FALSE)
+
+  if (nrow(todo)) {
+    tasks <- lapply(seq_len(nrow(todo)), function(i)
+      list(sample = todo$chunk[i], bam = bam_files[[todo$chunk[i]]],
+           circ = circ[key %in% todo$key[[i]], !"key"]))
+    new <- .run_lin_jobs(tasks, strand_specific = strand_specific,
+                         count_unspliced = count_unspliced, cpus = cpus,
+                         progress = progress)
+    new <- new[circ, on = "circ_id", nomatch = NULL,
+               .(chunk = sample, key = i.key, new_any = lin_any)]
+    target[new, on = c("chunk", "key"), lin_any := i.new_any]
+  }
+
+  ## ---- sum sample chunks (e.g. lanes) and reshape -----------------------------
+  target[, sample_id := chunk2sample[chunk]]
+  lin <- data.table::dcast(target, key ~ sample_id, value.var = "lin_any",
+                           fun.aggregate = function(x) as.numeric(sum(x)))
+  if (!is.null(groups))
+    message("The linear counts of sample splits have been merged")
+  lin <- lin[circ[, .(key, circ_id)], on = "key"][, key := NULL]
+  smp <- unique(chunk2sample[chunks])
+  data.table::setcolorder(lin, c("circ_id", smp))
   lin[]
 }
 
@@ -387,11 +559,12 @@ compute_lin_bks_counts <- function(files,
 #' [compute_lin_bks_counts()] and stores them in `lin_read_count_mt`. Use it to
 #' add (or recompute) the linear counts of an object made by
 #' [combine_ccp2_runs()], e.g. one created with `merge_lin_bks = FALSE`.
-#' [combine_ccp2_runs()] itself calls this function when
-#' `recycle_existing_lincount = FALSE`.
+#' [combine_ccp2_runs()] itself calls this function.
 #'
 #' All circRNAs of `circ_read_count_mt` are counted in all samples, also in
-#' those where the circRNA was not detected.
+#' those where the circRNA was not detected. With `recycle = TRUE`, counts
+#' stored in the projects by [write_lin_bks_counts()] are reused and only the
+#' missing circRNA x sample pairs are counted.
 #'
 #' @param combined_prjs The list returned by [combine_ccp2_runs()], with
 #'   `circ_read_count_mt`.
@@ -401,6 +574,7 @@ compute_lin_bks_counts <- function(files,
 #'   if any.
 #' @param overwrite Replace existing linear counts (default `FALSE`: stop if
 #'   `lin_read_count_mt` is already set).
+#' @param recycle Reuse stored per-project counts (default `TRUE`).
 #' @inheritParams compute_lin_bks_counts
 #'
 #' @returns `combined_prjs` with `lin_read_count_mt` set: a `data.table` with
@@ -424,7 +598,8 @@ add_lin_bks_counts <- function(combined_prjs,
                                count_unspliced = FALSE,
                                groups = NULL,
                                overwrite = FALSE,
-                               progress = TRUE) {
+                               progress = TRUE,
+                               recycle = TRUE) {
   circ_mt <- combined_prjs$circ_read_count_mt
   if (!data.table::is.data.table(circ_mt) || !"circ_id" %in% names(circ_mt))
     stop("combined_prjs has no circ_read_count_mt: run combine_ccp2_runs() ",
@@ -436,31 +611,27 @@ add_lin_bks_counts <- function(combined_prjs,
     stop("combined_prjs already has lin_read_count_mt; ",
          "use overwrite = TRUE to replace it", call. = FALSE)
 
+  circ_samples <- setdiff(colnames(circ_mt), "circ_id")
   lin <- compute_lin_bks_counts(files,
                                 circ_mt$circ_id,
                                 cpus = cpus,
                                 strand_specific = strand_specific,
                                 count_unspliced = count_unspliced,
                                 groups = groups,
-                                progress = progress)
+                                progress = progress,
+                                recycle = recycle,
+                                samples = circ_samples)
 
   ## same samples, in the same order, as the circRNA count matrix
-  circ_samples <- setdiff(colnames(circ_mt), "circ_id")
   miss <- setdiff(circ_samples, colnames(lin))
   if (length(miss))
-    stop("no HISAT2 BAM file found for samples: ",
+    stop("no HISAT2 BAM file or stored count found for samples: ",
          paste(miss, collapse = ", "), call. = FALSE)
-  extra <- setdiff(colnames(lin), c("circ_id", circ_samples))
-  if (length(extra)) {
-    message("Ignoring BAM files of samples without circRNA counts: ",
-            paste(extra, collapse = ", "))
-    lin[, (extra) := NULL]
-  }
   data.table::setcolorder(lin, c("circ_id", circ_samples))
 
   ## provenance: these counts differ from CirComPara2's ccp_bks_linexp.csv
   data.table::setattr(lin, "lin_count_params",
-                      list(method          = "junction_fragments",
+                      list(method          = .LIN_METHOD,
                            strand_specific = as.integer(strand_specific),
                            count_unspliced = count_unspliced))
   combined_prjs$lin_read_count_mt <- lin

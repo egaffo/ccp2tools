@@ -14,12 +14,14 @@ compute_lin_bks_counts(
   count_unspliced = FALSE,
   groups = NULL,
   bam_pattern = "_hisat2\\\\.bam$",
-  progress = TRUE
+  progress = TRUE,
+  recycle = FALSE,
+  samples = NULL
 )
 }
 \arguments{
 \item{files}{CirComPara2 project directories (searched recursively for
-\code{bam_pattern}), or BAM files.}
+\code{bam_pattern} and for stored counts), or BAM files.}
 
 \item{circ_ids}{circRNA IDs, \emph{chr:start-end} or \emph{chr:start-end:strand}
 (BED coordinates).}
@@ -47,6 +49,12 @@ exact because chunks hold different fragments.}
 get the sample names.}
 
 \item{progress}{Show a progress bar (one step per BAM file x chromosome).}
+
+\item{recycle}{Reuse stored counts and count only the missing pairs
+(default \code{FALSE}).}
+
+\item{samples}{Optional sample IDs (after \code{groups}) to return; other
+samples are neither counted nor returned.}
 }
 \value{
 A \code{data.table} with \code{circ_id} (in the order of \code{circ_ids}) and one
@@ -59,6 +67,15 @@ start or starting exactly after the circRNA end (see
 \code{\link[=count_bks_linear_reads]{count_bks_linear_reads()}}). Soft-clipped backsplice reads and
 circRNA-internal reads are never counted.
 }
+\details{
+With \code{recycle = TRUE}, counts stored in the projects by
+\code{\link[=write_lin_bks_counts]{write_lin_bks_counts()}} are reused, and only the circRNA x sample pairs
+missing from them (typically circRNAs detected in other projects) are
+counted from the BAM files. Stored counts are reused only if made with the
+same counting rule, \code{strand_specific} and \code{count_unspliced}; the result is
+then identical to counting everything from scratch.
+}
 \seealso{
-\code{\link[=count_bks_linear_reads]{count_bks_linear_reads()}}, \code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}}
+\code{\link[=count_bks_linear_reads]{count_bks_linear_reads()}}, \code{\link[=add_lin_bks_counts]{add_lin_bks_counts()}},
+\code{\link[=write_lin_bks_counts]{write_lin_bks_counts()}}
 }

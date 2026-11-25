@@ -631,13 +631,21 @@ merge_lin_counts <- function(prj_paths, groups = NULL, ...) {
 #' @param min_reads the minimum number of backspliced reads a circRNA must have
 #'   to be kept. 2 by default.
 #' @param recycle_existing_lincount a logical indicating whether to use
-#'   previously computed backsplice linear alignment read count files and only
-#'   compute the possible missed backsplices that have been detected only in
-#'   other samples (default: \code{TRUE}). If \code{FALSE}, the fragments
-#'   linearly spliced on the backsplice ends are counted from the HISAT2 BAM
-#'   files with [add_lin_bks_counts()] (requires \code{merge_circs = TRUE}).
-#'   To add them later to an object made with \code{merge_lin_bks = FALSE},
-#'   call [add_lin_bks_counts()] on it.
+#'   previously computed backsplice linear counts stored in the projects and
+#'   only compute those missing, typically for circRNAs detected only in other
+#'   projects (default: \code{TRUE}). With \code{lin_count_method =
+#'   "junction"}, stored counts are the \code{bks_lin_frag_counts.csv} files
+#'   written by [write_lin_bks_counts()]; projects without them are counted
+#'   from their HISAT2 BAM files. If \code{FALSE}, all counts are recomputed.
+#'   To add the counts later to an object made with \code{merge_lin_bks =
+#'   FALSE}, call [add_lin_bks_counts()] on it.
+#' @param lin_count_method \code{"junction"} (default): fragments linearly
+#'   spliced on the backsplice ends, see [compute_lin_bks_counts()];
+#'   \code{"ccp2_legacy"}: CirComPara2's own \code{ccp_bks_linexp.csv}
+#'   counts (bedtools-based, read units), recycled as they are. The two
+#'   methods give different numbers and are never mixed.
+#' @param progress show a progress bar while counting the backsplice linear
+#'   counts (default: \code{TRUE}).
 #' @param strand_specific library strandedness used when
 #'   \code{recycle_existing_lincount = FALSE}, as in featureCounts: 0
 #'   unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).
@@ -753,9 +761,12 @@ combine_ccp2_runs <-
            cpus = 1,
            strand_specific = 0L,
            lin_count_unspliced = FALSE,
+           lin_count_method = c("junction", "ccp2_legacy"),
+           progress = TRUE,
            gtf_file = "auto",
            groups = NULL,
            ...) {
+    lin_count_method <- match.arg(lin_count_method)
     is_list_file <- FALSE ## TODO: determine automatically
     if (is_list_file) {
       ## 'files' might be one file listing either
@@ -853,10 +864,13 @@ combine_ccp2_runs <-
       ## detected in the sample (but detected in other samples)
       message("Merging the linearly spliced read counts...")
 
-      if (recycle_existing_lincount) {
-        ## recycle the existing lincount files and compute the lincounts
-        ## for the circRNAs expressed only in other samples
-        message("Use of pre-computed linearly spliced read counts")
+      if (lin_count_method == "ccp2_legacy") {
+        ## CirComPara2's own counts (ccp_bks_linexp.csv, bedtools-based): only
+        ## recycled; circRNAs not counted in a project stay NA there
+        if (!recycle_existing_lincount)
+          stop("lin_count_method = 'ccp2_legacy' counts can only be recycled ",
+               "(recycle_existing_lincount = TRUE)", call. = FALSE)
+        message("Use of pre-computed linearly spliced read counts (legacy)")
 
         lin_bks_counts <-
           merge_lin_bks_counts(files, groups = groups)
@@ -912,13 +926,12 @@ combine_ccp2_runs <-
             )
           }
         }
-      } else {
-        ## counted from the HISAT2 BAM files at the end, by
-        ## add_lin_bks_counts() (see R/bks_linear_counts.R)
-        if (!merge_circs)
-          stop("recycle_existing_lincount = FALSE requires merge_circs = TRUE: ",
-               "the circRNAs to count come from the merged BJR counts",
-               call. = FALSE)
+      } else if (!merge_circs) {
+        ## "junction": counted at the end by add_lin_bks_counts()
+        ## (see R/bks_linear_counts.R)
+        stop("lin_count_method = 'junction' requires merge_circs = TRUE: ",
+             "the circRNAs to count come from the merged BJR counts",
+             call. = FALSE)
       }
     }
 
@@ -939,12 +952,16 @@ combine_ccp2_runs <-
     )
 
     ## -------- count the linear fragments on the backsplice ends -------- ##
-    if (merge_lin_bks && !recycle_existing_lincount)
+    ## stored per-project counts are recycled (if recycle_existing_lincount)
+    ## and only the missing circRNA x sample pairs are counted
+    if (merge_lin_bks && lin_count_method == "junction")
       res <- add_lin_bks_counts(res, files,
                                 cpus = cpus,
                                 strand_specific = strand_specific,
                                 count_unspliced = lin_count_unspliced,
-                                groups = groups)
+                                groups = groups,
+                                progress = progress,
+                                recycle = recycle_existing_lincount)
 
     ## -------- END -------- ##
     message("Done merging CirComPara2 projects!")

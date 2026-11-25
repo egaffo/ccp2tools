@@ -1,70 +1,88 @@
 #!/usr/bin/env Rscript
 ## ============================================================================
-## bks_linear_read_count.R: command-line wrapper of
-## ccp2tools::count_bks_linear_reads() (see R/bks_linear_counts.R).
+## bks_linear_read_count.R: count, for each circRNA, the fragments LINEARLY
+## SPLICED at its backsplice ends (an intron ending just before the circRNA
+## start, or starting just after its end), and write them in the stored
+## format that ccp2tools::combine_ccp2_runs() recycles when projects are
+## combined (see ccp2tools::write_lin_bks_counts()).
 ##
-## For each circRNA, counts the fragments LINEARLY SPLICED at its backsplice
-## ends: an intron ending just before the circRNA start, or starting just
-## after its end. Output: bks_lin_spld_read_count.csv (circ_id + samples,
-## fragments at either end) and bks_lin_spld_read_count_by_end.csv.
+## Meant to run once per CirComPara2 project, on all circRNAs detected in it:
+##   bks_linear_read_count.R -c unique_circ_ids.gtf.gz -b bam_files.txt \
+##       -s 0 -t 4 -o bks_lin_frag_counts.csv
 ## ============================================================================
 
 suppressPackageStartupMessages({
+  library(optparse)
   library(data.table)
   library(ccp2tools)
 })
 
-## ---- command line -------------------------------------------------------------
+option_list <- list(
+  make_option(c("-c", "--circrna_file"), type = "character",
+              help = paste("circRNAs: CirComPara2 unique_circ_ids.gtf(.gz)",
+                           "(GTF coordinates, converted to BED IDs),",
+                           "bks.counts.union.csv (chr, start, end [, strand]",
+                           "columns, BED coordinates), a table with a circ_id",
+                           "column, or a one-column list of",
+                           "chr:start-end[:strand] IDs (BED coordinates)")),
+  make_option(c("-b", "--bam_files_list_file"), type = "character",
+              help = paste("Text file with one BAM path per line (sorted and",
+                           "indexed). Sample names: file names without",
+                           "'_hisat2.bam' / '.bam'")),
+  make_option(c("-s", "--strand_specific"), type = "integer", default = 0L,
+              help = "0 unstranded, 1 forward, 2 reverse [default %default]"),
+  make_option(c("-u", "--count_unspliced"), action = "store_true",
+              default = FALSE,
+              help = "Also count unspliced colinear fragments [default %default]"),
+  make_option(c("-n", "--no_strand_in_ids"), action = "store_true",
+              default = FALSE,
+              help = "Do not add the strand column to the circRNA IDs"),
+  make_option(c("-t", "--cpus"), type = "integer", default = 1L,
+              help = "Parallel workers [default %default]"),
+  make_option(c("-o", "--out_file"), type = "character",
+              default = "bks_lin_frag_counts.csv",
+              help = "Output file (.gz to compress) [default %default]")
+)
+args <- parse_args(OptionParser(option_list = option_list))
+if (is.null(args$circrna_file) || is.null(args$bam_files_list_file))
+  stop("-c and -b are required", call. = FALSE)
 
-main <- function() {
-  suppressPackageStartupMessages(library(optparse))
-  option_list <- list(
-    make_option(c("-c", "--circrna_ids_file"), type = "character",
-                help = paste("reliable_circRNAs.csv (any table with a circ_id",
-                             "column) or a one-column list of circ_ids",
-                             "(chr:start-end[:strand], BED coordinates)")),
-    make_option(c("-b", "--bam_files_list_file"), type = "character",
-                help = "Text file with one BAM path per line (sorted + indexed)"),
-    make_option(c("-s", "--strand_specific"), type = "integer", default = 0L,
-                help = "0 unstranded, 1 forward, 2 reverse [default %default]"),
-    make_option(c("-u", "--count_unspliced"), action = "store_true",
-                default = FALSE,
-                help = "Also count unspliced colinear fragments [default %default]"),
-    make_option(c("-t", "--cpus"), type = "integer", default = 1L,
-                help = "BAMs processed in parallel [default %default]"),
-    make_option(c("-o", "--out_dir"), type = "character", default = "./",
-                help = "Output directory [default %default]")
-  )
-  args <- parse_args(OptionParser(
-    usage = "%prog -c reliable_circRNAs.csv -b bam_files.txt -t 4 -o out",
-    option_list = option_list))
-  if (is.null(args$circrna_ids_file) || is.null(args$bam_files_list_file))
-    stop("-c and -b are required", call. = FALSE)
-
-  ## a table with a circ_id column, or a plain one-column list
-  first <- fread(args$circrna_ids_file, nrows = 1L, header = FALSE)
-  circ_ids <- if (ncol(first) > 1L) {
-    fread(args$circrna_ids_file, select = "circ_id")$circ_id
+## ---- circRNA IDs ------------------------------------------------------------
+if (grepl("\\.gtf(\\.gz)?$", args$circrna_file)) {
+  ## CirComPara2 unique_circ_ids.gtf.gz: GTF start is 1-based, IDs are BED
+  gtf <- fread(args$circrna_file, header = FALSE, sep = "\t",
+               select = c(1L, 4L, 5L, 7L),
+               col.names = c("chr", "start", "end", "strand"))
+  circ_ids <- paste0(gtf$chr, ":", gtf$start - 1L, "-", gtf$end)
+  if (!args$no_strand_in_ids)
+    circ_ids <- paste0(circ_ids, ":", gtf$strand)
+} else if (ncol(fread(args$circrna_file, nrows = 1L, header = FALSE)) == 1L) {
+  ## plain list of IDs
+  circ_ids <- fread(args$circrna_file, header = FALSE)$V1
+  circ_ids <- circ_ids[circ_ids != "circ_id"]
+} else {
+  tab <- fread(args$circrna_file)
+  circ_ids <- if ("circ_id" %in% names(tab)) {
+    tab$circ_id
+  } else if (all(c("chr", "start", "end") %in% names(tab))) {
+    id <- paste0(tab$chr, ":", tab$start, "-", tab$end)
+    if ("strand" %in% names(tab) && !args$no_strand_in_ids)
+      id <- paste0(id, ":", tab$strand)
+    id
   } else {
-    x <- fread(args$circrna_ids_file, header = FALSE)$V1
-    x[x != "circ_id"]
+    stop("no circ_id or chr/start/end columns in ", args$circrna_file,
+         call. = FALSE)
   }
-  bam_files <- readLines(args$bam_files_list_file)
-  bam_files <- bam_files[nzchar(trimws(bam_files))]
-
-  res <- ccp2tools::count_bks_linear_reads(circ_ids, bam_files,
-                                strand_specific = args$strand_specific,
-                                count_unspliced = args$count_unspliced,
-                                cpus = args$cpus)
-
-  dir.create(args$out_dir, recursive = TRUE, showWarnings = FALSE)
-  ## wide matrix with header (circ_id + samples): fragments at either end
-  fwrite(res$counts, file.path(args$out_dir, "bks_lin_spld_read_count.csv"))
-  ## per-end detail, to choose sum / mean / max downstream
-  fwrite(res$by_end,
-         file.path(args$out_dir, "bks_lin_spld_read_count_by_end.csv"))
-  invisible(res)
 }
+circ_ids <- unique(circ_ids)
 
-## run main() only via Rscript, not when source()d
-if (sys.nframe() == 0L) main()
+## ---- BAM files -----------------------------------------------------------------
+bam_files <- readLines(args$bam_files_list_file)
+bam_files <- bam_files[nzchar(trimws(bam_files))]
+names(bam_files) <- sub("([._]hisat2)?\\.bam$", "", basename(bam_files))
+
+write_lin_bks_counts(circ_ids, bam_files, out_file = args$out_file,
+                     strand_specific = args$strand_specific,
+                     count_unspliced = args$count_unspliced,
+                     cpus = args$cpus, progress = interactive())
+message("Written ", args$out_file)
