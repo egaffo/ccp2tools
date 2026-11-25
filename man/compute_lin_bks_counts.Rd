@@ -13,7 +13,8 @@ compute_lin_bks_counts(
   strand_specific = 0L,
   count_unspliced = FALSE,
   groups = NULL,
-  bam_pattern = "_hisat2\\\\.bam$"
+  bam_pattern = "_hisat2\\\\.bam$",
+  progress = TRUE
 )
 }
 \arguments{
@@ -29,7 +30,7 @@ compute_lin_bks_counts(
 \item{is_paired_end}{Kept for compatibility. Fragments are identified by
 read name, so paired- and single-end data need no setting.}
 
-\item{cpus}{Number of BAM files processed in parallel (forked processes).}
+\item{cpus}{Number of parallel workers (see \code{\link[=count_bks_linear_reads]{count_bks_linear_reads()}}).}
 
 \item{strand_specific}{Library strandedness, as in featureCounts: 0
 unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).}
@@ -44,6 +45,8 @@ exact because chunks hold different fragments.}
 
 \item{bam_pattern}{Regular expression of the BAM file names, stripped to
 get the sample names.}
+
+\item{progress}{Show a progress bar (one step per BAM file x chromosome).}
 }
 \value{
 A \code{data.table} with \code{circ_id} (in the order of \code{circ_ids}) and one

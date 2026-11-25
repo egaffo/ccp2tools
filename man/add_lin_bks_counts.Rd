@@ -11,7 +11,8 @@ add_lin_bks_counts(
   strand_specific = 0L,
   count_unspliced = FALSE,
   groups = NULL,
-  overwrite = FALSE
+  overwrite = FALSE,
+  progress = TRUE
 )
 }
 \arguments{
@@ -21,7 +22,7 @@ add_lin_bks_counts(
 \item{files}{The CirComPara2 project directories (or HISAT2 BAM files) of
 the samples in \code{combined_prjs}.}
 
-\item{cpus}{Number of BAM files processed in parallel (forked processes).}
+\item{cpus}{Number of parallel workers (see \code{\link[=count_bks_linear_reads]{count_bks_linear_reads()}}).}
 
 \item{strand_specific}{Library strandedness, as in featureCounts: 0
 unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).}
@@ -34,6 +35,8 @@ if any.}
 
 \item{overwrite}{Replace existing linear counts (default \code{FALSE}: stop if
 \code{lin_read_count_mt} is already set).}
+
+\item{progress}{Show a progress bar (one step per BAM file x chromosome).}
 }
 \value{
 \code{combined_prjs} with \code{lin_read_count_mt} set: a \code{data.table} with

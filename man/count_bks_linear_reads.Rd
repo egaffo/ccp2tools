@@ -9,7 +9,9 @@ count_bks_linear_reads(
   bam_files,
   strand_specific = 0L,
   count_unspliced = FALSE,
-  cpus = 1L
+  cpus = 1L,
+  progress = TRUE,
+  verbose = TRUE
 )
 }
 \arguments{
@@ -23,7 +25,13 @@ the file name.}
 
 \item{count_unspliced}{Also count unspliced colinear fragments.}
 
-\item{cpus}{Number of BAMs processed in parallel (forked; not on Windows).}
+\item{cpus}{Number of parallel workers (forked processes, via
+\code{BiocParallel::MulticoreParam()}; serial on Windows). Work is split into
+one job per BAM file and chromosome.}
+
+\item{progress}{Show a progress bar (one step per BAM x chromosome job).}
+
+\item{verbose}{Print start and end messages with timestamps.}
 }
 \value{
 A list with \code{counts}, a wide \code{data.table} of \code{lin_any} (fragments

@@ -109,12 +109,15 @@ count_bks_linear_one_bam <- function(bam_file, circ,
     flag  = Rsamtools::scanBamFlag(isUnmappedQuery          = FALSE,
                                    isSecondaryAlignment     = FALSE,
                                    isSupplementaryAlignment = FALSE))
-  ga <- GenomicAlignments::readGAlignments(bam_file, param = param,
-                                           use.names = TRUE)
-  ## NB: a read overlapping several (reduced) regions is returned once per
-  ## region. Duplicate rows are harmless: fragments are counted with
-  ## uniqueN(qname) separately for each circ_id, so circRNAs sharing a
-  ## backsplice site each get every fragment at that site.
+  ## an empty `which` would mean "the whole BAM": skip instead
+  ga <- if (length(regions)) {
+    GenomicAlignments::readGAlignments(bam_file, param = param,
+                                       use.names = TRUE)
+  } else {
+    GenomicAlignments::GAlignments()
+  }
+  ## NB: a read overlapping several regions is returned once per region;
+  ## duplicates disappear below because fragments are counted with uniqueN().
 
   hits <- data.table(circ_id = character(), qname = character(),
                      side = character())
@@ -200,7 +203,11 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 #'   the file name.
 #' @param strand_specific 0 (unstranded), 1 (forward) or 2 (reverse).
 #' @param count_unspliced Also count unspliced colinear fragments.
-#' @param cpus Number of BAMs processed in parallel (forked; not on Windows).
+#' @param cpus Number of parallel workers (forked processes, via
+#'   `BiocParallel::MulticoreParam()`; serial on Windows). Work is split into
+#'   one job per BAM file and chromosome.
+#' @param progress Show a progress bar (one step per BAM x chromosome job).
+#' @param verbose Print start and end messages with timestamps.
 #' @returns A list with `counts`, a wide `data.table` of `lin_any` (fragments
 #'   at either end; `circ_id` + one column per sample), and `by_end`, a long
 #'   `data.table` with `lin_start`, `lin_end` and `lin_any`.
@@ -208,7 +215,9 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 count_bks_linear_reads <- function(circ_ids, bam_files,
                                    strand_specific = 0L,
                                    count_unspliced = FALSE,
-                                   cpus = 1L) {
+                                   cpus = 1L,
+                                   progress = TRUE,
+                                   verbose = TRUE) {
   strand_specific <- as.integer(strand_specific)
   stopifnot(strand_specific %in% 0:2)
   circ <- parse_circ_ids(circ_ids)
@@ -222,15 +231,52 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
     stop("BAM index (.bai) missing for: ",
          paste(bam_files[miss_idx], collapse = ", "), call. = FALSE)
 
-  res <- parallel::mclapply(bam_files, count_bks_linear_one_bam,
-                            circ = data.table::copy(circ),
-                            strand_specific = strand_specific,
-                            count_unspliced = count_unspliced,
-                            mc.cores = cpus)
-  errs <- vapply(res, inherits, logical(1), "try-error")
-  if (any(errs))
-    stop("failed on: ", paste(names(bam_files)[errs], collapse = ", "),
-         "\n", res[[which(errs)[1]]], call. = FALSE)
+  ## ---- jobs: one per BAM x chromosome ------------------------------------
+  ## Smaller jobs give a finer progress bar, better load balance across
+  ## workers and lower peak memory (only one chromosome's boundary reads are
+  ## in RAM per worker). Results are identical: both ends of a circRNA lie
+  ## on the same chromosome and counts are computed per circRNA.
+  circ_by_chr <- split(circ, by = "chr")
+  ## largest chromosomes first, so that long jobs do not end up last
+  circ_by_chr <- circ_by_chr[order(-vapply(circ_by_chr, nrow, integer(1)))]
+  jobs <- data.table::CJ(sample = names(bam_files), chr = names(circ_by_chr),
+                         sorted = FALSE)
+
+  cpus <- max(1L, as.integer(cpus))
+  bpparam <- if (cpus > 1L) {
+    BiocParallel::MulticoreParam(workers = cpus, tasks = nrow(jobs),
+                                 progressbar = progress)
+  } else {
+    BiocParallel::SerialParam(progressbar = progress)
+  }
+  if (verbose)
+    message(format(Sys.time(), "[%H:%M:%S] "), "Counting ", nrow(circ),
+            " circRNAs on ", length(circ_by_chr), " chromosomes in ",
+            length(bam_files), " BAM files: ", nrow(jobs), " jobs on ",
+            BiocParallel::bpnworkers(bpparam), " worker(s)")
+  t0 <- Sys.time()
+
+  res <- BiocParallel::bplapply(seq_len(nrow(jobs)), function(i) {
+    smp <- jobs$sample[i]
+    chr <- jobs$chr[i]
+    tryCatch(
+      count_bks_linear_one_bam(bam_files[[smp]], circ_by_chr[[chr]],
+                               strand_specific = strand_specific,
+                               count_unspliced = count_unspliced),
+      error = function(e)
+        stop("sample ", smp, ", ", chr, ": ", conditionMessage(e),
+             call. = FALSE))
+  }, BPPARAM = bpparam)
+
+  if (verbose)
+    message(format(Sys.time(), "[%H:%M:%S] "), "Done in ",
+            format(round(difftime(Sys.time(), t0), 1)))
+
+  ## back to one table per sample, circRNAs in input order
+  res <- split(rbindlist(Map(function(r, smp) r[, sample := smp],
+                             res, jobs$sample)), by = "sample", keep.by = FALSE)
+  res <- lapply(res[names(bam_files)],
+                function(r) r[circ[, .(circ_id)], on = "circ_id"])
 
   by_end <- rbindlist(res, idcol = "sample")
   counts <- dcast(by_end, circ_id ~ sample, value.var = "lin_any")
@@ -258,7 +304,7 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
 #'   `circ_ids` and used only when `strand_specific > 0`.
 #' @param is_paired_end Kept for compatibility. Fragments are identified by
 #'   read name, so paired- and single-end data need no setting.
-#' @param cpus Number of BAM files processed in parallel (forked processes).
+#' @param cpus Number of parallel workers (see [count_bks_linear_reads()]).
 #' @param strand_specific Library strandedness, as in featureCounts: 0
 #'   unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).
 #' @param count_unspliced Also count fragments with an unspliced block
@@ -269,6 +315,7 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
 #'   exact because chunks hold different fragments.
 #' @param bam_pattern Regular expression of the BAM file names, stripped to
 #'   get the sample names.
+#' @param progress Show a progress bar (one step per BAM file x chromosome).
 #'
 #' @returns A `data.table` with `circ_id` (in the order of `circ_ids`) and one
 #'   numeric column per sample: fragments linearly spliced at either end.
@@ -282,7 +329,8 @@ compute_lin_bks_counts <- function(files,
                                    strand_specific = 0L,
                                    count_unspliced = FALSE,
                                    groups = NULL,
-                                   bam_pattern = "_hisat2\\.bam$") {
+                                   bam_pattern = "_hisat2\\.bam$",
+                                   progress = TRUE) {
   ## ---- locate the HISAT2 BAM files --------------------------------------
   is_bam <- grepl("\\.bam$", files) & utils::file_test("-f", files)
   bam_files <- if (all(is_bam)) {
@@ -302,7 +350,8 @@ compute_lin_bks_counts <- function(files,
   lin <- count_bks_linear_reads(circ_ids, bam_files,
                                 strand_specific = strand_specific,
                                 count_unspliced = count_unspliced,
-                                cpus = cpus)$counts
+                                cpus = cpus,
+                                progress = progress)$counts
 
   ## ---- sum sample chunks (e.g. lanes) -----------------------------------
   if (!is.null(groups)) {
@@ -374,7 +423,8 @@ add_lin_bks_counts <- function(combined_prjs,
                                strand_specific = 0L,
                                count_unspliced = FALSE,
                                groups = NULL,
-                               overwrite = FALSE) {
+                               overwrite = FALSE,
+                               progress = TRUE) {
   circ_mt <- combined_prjs$circ_read_count_mt
   if (!data.table::is.data.table(circ_mt) || !"circ_id" %in% names(circ_mt))
     stop("combined_prjs has no circ_read_count_mt: run combine_ccp2_runs() ",
@@ -391,7 +441,8 @@ add_lin_bks_counts <- function(combined_prjs,
                                 cpus = cpus,
                                 strand_specific = strand_specific,
                                 count_unspliced = count_unspliced,
-                                groups = groups)
+                                groups = groups,
+                                progress = progress)
 
   ## same samples, in the same order, as the circRNA count matrix
   circ_samples <- setdiff(colnames(circ_mt), "circ_id")

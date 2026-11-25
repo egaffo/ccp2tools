@@ -21,7 +21,6 @@ Imports:
     Rsamtools,
     IRanges,
     BiocGenerics,
-    parallel,
     tximport,
     GenomicRanges,
     rtracklayer,
