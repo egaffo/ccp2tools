@@ -135,14 +135,22 @@ count_bks_linear_one_bam <- function(bam_file, circ,
                           istart    = GenomicRanges::start(jx),
                           iend      = GenomicRanges::end(jx),
                           tx_strand = tx_strand[rd])
+    ## one row per fragment and intron: a read returned for several regions,
+    ## or two mates sharing a junction, add nothing to the counts
+    introns <- unique(introns)
+
+    ## Joins below: several circRNAs can share a backsplice site, so one
+    ## intron may match many circRNAs (allow.cartesian = TRUE is intended).
 
     ## start side: intron LAST base == start0 (base before the circRNA)
     h_start <- introns[circ, on = .(chr, iend = start0), nomatch = NULL,
+                       allow.cartesian = TRUE,
                        .(circ_id = i.circ_id, qname = x.qname,
                          tx_strand = x.tx_strand, circ_strand = i.strand)]
     ## end side: intron FIRST base == end + 1 (base after the circRNA)
     circ[, end_next := end + 1L]
     h_end <- introns[circ, on = .(chr, istart = end_next), nomatch = NULL,
+                     allow.cartesian = TRUE,
                      .(circ_id = i.circ_id, qname = x.qname,
                        tx_strand = x.tx_strand, circ_strand = i.strand)]
     h <- rbind(h_start[, side := "start"], h_end[, side := "end"])
@@ -160,15 +168,16 @@ count_bks_linear_one_bam <- function(bam_file, circ,
                            bstart    = GenomicRanges::start(bl),
                            bend      = GenomicRanges::end(bl),
                            tx_strand = tx_strand[rb])
+      blocks <- unique(blocks)
       circ[, start_in := start0 + 1L]
       ## start side: block covers start0 AND start0 + 1
       u_start <- blocks[circ, on = .(chr, bstart <= start0, bend >= start_in),
-                        nomatch = NULL,
+                        nomatch = NULL, allow.cartesian = TRUE,
                         .(circ_id = i.circ_id, qname = x.qname,
                           tx_strand = x.tx_strand, circ_strand = i.strand)]
       ## end side: block covers end AND end + 1
       u_end <- blocks[circ, on = .(chr, bstart <= end, bend >= end_next),
-                      nomatch = NULL,
+                      nomatch = NULL, allow.cartesian = TRUE,
                       .(circ_id = i.circ_id, qname = x.qname,
                         tx_strand = x.tx_strand, circ_strand = i.strand)]
       h <- rbind(h, u_start[, side := "start"], u_end[, side := "end"])
