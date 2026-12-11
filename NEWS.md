@@ -1,5 +1,28 @@
 # ccp2tools (development version)
 
+## New features
+
+* The linear backsplice read counting (`combine_ccp2_runs()`,
+  `add_lin_bks_counts()`, `compute_lin_bks_counts()`,
+  `count_bks_linear_reads()`, `write_lin_bks_counts()`) can run as SLURM
+  jobs. New arguments `scheduler` (`"auto"`, `"multicore"`, `"slurm"`,
+  `"serial"`), `slurm_resources` and `BPPARAM`. With the default `"auto"` and
+  `cpus > 1`, tasks (one per BAM file x chromosome) are submitted as `cpus`
+  SLURM jobs when `sbatch` and the batchtools package are available, and run
+  on the CPUs of the current job when R already runs inside a SLURM job; they
+  run as forked processes otherwise. `cpus = 1` stays serial. When a SLURM
+  job fails, the error shows the end of its log.
+* `ccp2_bpparam()` builds the parallel back end (e.g. SLURM partition,
+  memory, time limit, extra `sbatch` options, environment setup).
+* `collect_ccp2_runs()` combines CirComPara2 runs and saves the combined
+  object, `SummarizedExperiment`s and tables to files;
+  `collect_ccp2_runs_cli()` runs it from a terminal or a batch script, with no
+  interactive session:
+  `Rscript -e 'ccp2tools::collect_ccp2_runs_cli()' -i projects.txt -o out -t 50`.
+  Also installed as `scripts/collect_ccp2_runs.R`, with an example SLURM batch
+  script `scripts/collect_ccp2_runs.sbatch`.
+* batchtools (SLURM) and optparse (command line) are suggested packages.
+
 # ccp2tools 0.2.1
 
 ## Bug fixes

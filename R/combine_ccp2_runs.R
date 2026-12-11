@@ -656,8 +656,20 @@ merge_lin_counts <- function(prj_paths, groups = NULL, ...) {
 #'   \code{FALSE}).
 #' @param is_paired_end logical indicating if the linear alignments are
 #'   paired-end (default: \code{TRUE})
-#' @param cpus integer indicating the number of parallel threads to use. 1 by
-#'   default.
+#' @param cpus number of parallel workers used to count the backsplice linear
+#'   reads: forked processes on this machine, or SLURM jobs (see
+#'   \code{scheduler}). 1 by default.
+#' @param scheduler where the backsplice linear read counting runs:
+#'   \code{"auto"} (default: with \code{cpus > 1}, SLURM jobs if
+#'   \code{sbatch} and the batchtools
+#'   package are available and R is not already running inside a SLURM job,
+#'   forked processes otherwise), \code{"multicore"}, \code{"slurm"} or
+#'   \code{"serial"}. See [ccp2_bpparam()].
+#' @param slurm_resources named list of SLURM job resources (e.g.
+#'   \code{partition}, \code{memory}, \code{walltime}), see [ccp2_bpparam()].
+#' @param BPPARAM optional [BiocParallel::BiocParallelParam] for the
+#'   backsplice linear read counting; overrides \code{cpus},
+#'   \code{scheduler} and \code{slurm_resources}.
 #' @param gtf_file the path of the Ensemble GTF gene annotation file;
 #'   \code{auto} will use the GTF path from the vars.py file; \code{NULL} will
 #'   skip this step.
@@ -765,6 +777,9 @@ combine_ccp2_runs <-
            progress = TRUE,
            gtf_file = "auto",
            groups = NULL,
+           scheduler = "auto",
+           slurm_resources = list(),
+           BPPARAM = NULL,
            ...) {
     lin_count_method <- match.arg(lin_count_method)
     is_list_file <- FALSE ## TODO: determine automatically
@@ -961,7 +976,10 @@ combine_ccp2_runs <-
                                 count_unspliced = lin_count_unspliced,
                                 groups = groups,
                                 progress = progress,
-                                recycle = recycle_existing_lincount)
+                                recycle = recycle_existing_lincount,
+                                scheduler = scheduler,
+                                slurm_resources = slurm_resources,
+                                BPPARAM = BPPARAM)
 
     ## -------- END -------- ##
     message("Done merging CirComPara2 projects!")

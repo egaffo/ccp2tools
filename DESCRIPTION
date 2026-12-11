@@ -28,7 +28,8 @@ Imports:
     aod,
     SummarizedExperiment,
     S4Vectors,
-    utils
-Suggests: DESeq2, edgeR
+    utils,
+    methods
+Suggests: DESeq2, edgeR, batchtools, optparse
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1

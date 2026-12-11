@@ -16,7 +16,10 @@ compute_lin_bks_counts(
   bam_pattern = "_hisat2\\\\.bam$",
   progress = TRUE,
   recycle = FALSE,
-  samples = NULL
+  samples = NULL,
+  scheduler = "auto",
+  slurm_resources = list(),
+  BPPARAM = NULL
 )
 }
 \arguments{
@@ -32,7 +35,9 @@ compute_lin_bks_counts(
 \item{is_paired_end}{Kept for compatibility. Fragments are identified by
 read name, so paired- and single-end data need no setting.}
 
-\item{cpus}{Number of parallel workers (see \code{\link[=count_bks_linear_reads]{count_bks_linear_reads()}}).}
+\item{cpus}{Number of parallel workers: forked processes on this machine,
+or SLURM jobs (see \code{scheduler}). Work is split into one task per BAM file
+and chromosome.}
 
 \item{strand_specific}{Library strandedness, as in featureCounts: 0
 unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).}
@@ -55,6 +60,17 @@ get the sample names.}
 
 \item{samples}{Optional sample IDs (after \code{groups}) to return; other
 samples are neither counted nor returned.}
+
+\item{scheduler}{Where the tasks run: \code{"auto"} (default; with \code{cpus > 1},
+SLURM jobs if \code{sbatch} and the batchtools package are available and R is
+not already running inside a SLURM job, forked processes otherwise), \code{"multicore"},
+\code{"slurm"} or \code{"serial"}. See \code{\link[=ccp2_bpparam]{ccp2_bpparam()}}.}
+
+\item{slurm_resources}{Named list of SLURM job resources (partition,
+memory, walltime, ...), see \code{\link[=ccp2_bpparam]{ccp2_bpparam()}}.}
+
+\item{BPPARAM}{Optional \link[BiocParallel:BiocParallelParam]{BiocParallel::BiocParallelParam}; when given,
+\code{cpus}, \code{scheduler} and \code{slurm_resources} are ignored.}
 }
 \value{
 A \code{data.table} with \code{circ_id} (in the order of \code{circ_ids}) and one

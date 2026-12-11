@@ -201,6 +201,40 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 
 ## ---- parallel runner -----------------------------------------------------
 
+#' One counting job: one BAM file x one chromosome
+#'
+#' A top-level function, so that sending it to SLURM jobs does not drag along
+#' the caller's environment.
+#' @param job list(sample, bam, chr, idx): `idx` rows of `circ` to count, NULL
+#'   for all circRNAs on `chr`.
+#' @noRd
+.lin_job <- function(job, circ, strand_specific, count_unspliced) {
+  old <- data.table::setDTthreads(1L)     # one CPU per job
+  on.exit(data.table::setDTthreads(old), add = TRUE)
+  cc <- if (is.null(job$idx)) circ[circ$chr == job$chr] else circ[job$idx]
+  tryCatch(
+    count_bks_linear_one_bam(job$bam, cc,
+                             strand_specific = strand_specific,
+                             count_unspliced = count_unspliced
+    )[, sample := job$sample],
+    error = function(e)
+      stop("sample ", job$sample, ", ", job$chr, ": ", conditionMessage(e),
+           call. = FALSE))
+}
+
+#' Pick the BiocParallelParam from the user arguments
+#' @noRd
+.resolve_bpparam <- function(BPPARAM, scheduler, cpus, slurm_resources,
+                             progress) {
+  if (!is.null(BPPARAM)) {
+    if (!methods::is(BPPARAM, "BiocParallelParam"))
+      stop("BPPARAM must be a BiocParallelParam", call. = FALSE)
+    return(BPPARAM)
+  }
+  ccp2_bpparam(scheduler = scheduler, workers = cpus,
+               slurm_resources = slurm_resources, progress = progress)
+}
+
 #' Run counting tasks in parallel, one job per BAM file x chromosome
 #'
 #' Smaller jobs give a finer progress bar, better load balance across workers
@@ -209,50 +243,63 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 #' ends of a circRNA lie on the same chromosome and counts are computed per
 #' circRNA.
 #'
-#' @param tasks List of `list(sample, bam, circ)`, `circ` from
-#'   parse_circ_ids(); a task may hold any subset of circRNAs.
+#' @param circ Output of parse_circ_ids() (extra columns are ignored).
+#' @param tasks List of `list(sample, bam, idx)`: `idx` are the rows of `circ`
+#'   to count in that BAM, NULL for all.
+#' @param BPPARAM A BiocParallelParam (see ccp2_bpparam()).
 #' @inheritParams count_bks_linear_reads
 #' @returns Long data.table: sample, circ_id, lin_start, lin_end, lin_any.
 #' @noRd
-.run_lin_jobs <- function(tasks, strand_specific, count_unspliced,
-                          cpus = 1L, progress = TRUE, verbose = TRUE) {
+.run_lin_jobs <- function(circ, tasks, strand_specific, count_unspliced,
+                          BPPARAM = BiocParallel::SerialParam(),
+                          verbose = TRUE) {
+  circ <- circ[, .(circ_id, chr, start0, end, strand)]
   jobs <- unlist(lapply(tasks, function(tk) {
-    by_chr <- split(tk$circ, by = "chr")
-    lapply(by_chr, function(cc) list(sample = tk$sample, bam = tk$bam,
-                                     chr = cc$chr[1], circ = cc))
+    if (is.null(tk$idx)) {
+      n_chr <- circ[, .N, by = chr]
+      lapply(seq_len(nrow(n_chr)), function(i)
+        list(sample = tk$sample, bam = tk$bam, chr = n_chr$chr[i],
+             idx = NULL, n = n_chr$N[i]))
+    } else {
+      by_chr <- split(tk$idx, circ$chr[tk$idx])
+      lapply(names(by_chr), function(ch)
+        list(sample = tk$sample, bam = tk$bam, chr = ch,
+             idx = by_chr[[ch]], n = length(by_chr[[ch]])))
+    }
   }), recursive = FALSE, use.names = FALSE)
   if (!length(jobs))
     return(data.table(sample = character(), circ_id = character(),
                       lin_start = integer(), lin_end = integer(),
                       lin_any = integer()))
   ## largest jobs first, so that long jobs do not end up last
-  jobs <- jobs[order(-vapply(jobs, function(j) nrow(j$circ), integer(1)))]
+  jobs <- jobs[order(-vapply(jobs, `[[`, integer(1), "n"))]
 
-  cpus <- max(1L, as.integer(cpus))
-  bpparam <- if (cpus > 1L) {
-    BiocParallel::MulticoreParam(workers = cpus, tasks = length(jobs),
-                                 progressbar = progress)
-  } else {
-    BiocParallel::SerialParam(progressbar = progress)
-  }
   if (verbose)
     message(format(Sys.time(), "[%H:%M:%S] "), "Counting ",
-            sum(vapply(tasks, function(tk) nrow(tk$circ), integer(1))),
+            sum(vapply(jobs, `[[`, integer(1), "n")),
             " circRNA x sample pairs in ", length(tasks), " BAM files: ",
-            length(jobs), " jobs on ", BiocParallel::bpnworkers(bpparam),
-            " worker(s)")
+            length(jobs), " jobs on ", .bp_label(BPPARAM))
   t0 <- Sys.time()
 
-  res <- BiocParallel::bplapply(jobs, function(j) {
-    tryCatch(
-      count_bks_linear_one_bam(j$bam, j$circ,
-                               strand_specific = strand_specific,
-                               count_unspliced = count_unspliced
-      )[, sample := j$sample],
-      error = function(e)
-        stop("sample ", j$sample, ", ", j$chr, ": ", conditionMessage(e),
-             call. = FALSE))
-  }, BPPARAM = bpparam)
+  ## SLURM: start the back end here, so that the job logs are still there to
+  ## report if a job fails (bplapply() would delete them)
+  is_bt <- methods::is(BPPARAM, "BatchtoolsParam")
+  if (is_bt && !BiocParallel::bpisup(BPPARAM)) {
+    BiocParallel::bpstart(BPPARAM)
+    on.exit(BiocParallel::bpstop(BPPARAM), add = TRUE)
+  }
+  res <- tryCatch(
+    BiocParallel::bplapply(jobs, .lin_job,
+                           circ = circ,
+                           strand_specific = strand_specific,
+                           count_unspliced = count_unspliced,
+                           BPPARAM = BPPARAM),
+    error = function(e) {
+      if (is_bt)
+        stop(conditionMessage(e), .slurm_failure_log(BPPARAM$registry),
+             call. = FALSE)
+      stop(e)
+    })
 
   if (verbose)
     message(format(Sys.time(), "[%H:%M:%S] "), "Done in ",
@@ -273,9 +320,17 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 #'   the file name.
 #' @param strand_specific 0 (unstranded), 1 (forward) or 2 (reverse).
 #' @param count_unspliced Also count unspliced colinear fragments.
-#' @param cpus Number of parallel workers (forked processes, via
-#'   `BiocParallel::MulticoreParam()`; serial on Windows). Work is split into
-#'   one job per BAM file and chromosome.
+#' @param cpus Number of parallel workers: forked processes on this machine,
+#'   or SLURM jobs (see `scheduler`). Work is split into one task per BAM file
+#'   and chromosome.
+#' @param scheduler Where the tasks run: `"auto"` (default; with `cpus > 1`,
+#'   SLURM jobs if `sbatch` and the batchtools package are available and R is
+#'   not already running inside a SLURM job, forked processes otherwise), `"multicore"`,
+#'   `"slurm"` or `"serial"`. See [ccp2_bpparam()].
+#' @param slurm_resources Named list of SLURM job resources (partition,
+#'   memory, walltime, ...), see [ccp2_bpparam()].
+#' @param BPPARAM Optional [BiocParallel::BiocParallelParam]; when given,
+#'   `cpus`, `scheduler` and `slurm_resources` are ignored.
 #' @param progress Show a progress bar (one step per BAM x chromosome job).
 #' @param verbose Print start and end messages with timestamps.
 #' @returns A list with `counts`, a wide `data.table` of `lin_any` (fragments
@@ -287,7 +342,10 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
                                    count_unspliced = FALSE,
                                    cpus = 1L,
                                    progress = TRUE,
-                                   verbose = TRUE) {
+                                   verbose = TRUE,
+                                   scheduler = "auto",
+                                   slurm_resources = list(),
+                                   BPPARAM = NULL) {
   strand_specific <- as.integer(strand_specific)
   stopifnot(strand_specific %in% 0:2)
   circ <- parse_circ_ids(circ_ids)
@@ -302,10 +360,11 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
          paste(bam_files[miss_idx], collapse = ", "), call. = FALSE)
 
   tasks <- lapply(names(bam_files), function(smp)
-    list(sample = smp, bam = bam_files[[smp]], circ = circ))
-  res <- .run_lin_jobs(tasks, strand_specific = strand_specific,
-                       count_unspliced = count_unspliced, cpus = cpus,
-                       progress = progress, verbose = verbose)
+    list(sample = smp, bam = bam_files[[smp]], idx = NULL))
+  bp <- .resolve_bpparam(BPPARAM, scheduler, cpus, slurm_resources, progress)
+  res <- .run_lin_jobs(circ, tasks, strand_specific = strand_specific,
+                       count_unspliced = count_unspliced, BPPARAM = bp,
+                       verbose = verbose)
 
   ## one table per sample, circRNAs in input order
   res <- split(res, by = "sample", keep.by = FALSE)
@@ -350,11 +409,17 @@ write_lin_bks_counts <- function(circ_ids, bam_files,
                                  out_file = "bks_lin_frag_counts.csv",
                                  strand_specific = 0L,
                                  count_unspliced = FALSE,
-                                 cpus = 1L, progress = TRUE) {
+                                 cpus = 1L, progress = TRUE,
+                                 scheduler = "auto",
+                                 slurm_resources = list(),
+                                 BPPARAM = NULL) {
   res <- count_bks_linear_reads(circ_ids, bam_files,
                                 strand_specific = strand_specific,
                                 count_unspliced = count_unspliced,
-                                cpus = cpus, progress = progress)$by_end
+                                cpus = cpus, progress = progress,
+                                scheduler = scheduler,
+                                slurm_resources = slurm_resources,
+                                BPPARAM = BPPARAM)$by_end
   data.table::setnames(res, "sample", "sample_id")
   res[, `:=`(method          = .LIN_METHOD,
              strand_specific = as.integer(strand_specific),
@@ -424,7 +489,6 @@ read_lin_bks_counts <- function(
 #'   `circ_ids` and used only when `strand_specific > 0`.
 #' @param is_paired_end Kept for compatibility. Fragments are identified by
 #'   read name, so paired- and single-end data need no setting.
-#' @param cpus Number of parallel workers (see [count_bks_linear_reads()]).
 #' @param strand_specific Library strandedness, as in featureCounts: 0
 #'   unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).
 #' @param count_unspliced Also count fragments with an unspliced block
@@ -440,6 +504,7 @@ read_lin_bks_counts <- function(
 #'   (default `FALSE`).
 #' @param samples Optional sample IDs (after `groups`) to return; other
 #'   samples are neither counted nor returned.
+#' @inheritParams count_bks_linear_reads
 #'
 #' @returns A `data.table` with `circ_id` (in the order of `circ_ids`) and one
 #'   numeric column per sample: fragments linearly spliced at either end.
@@ -457,7 +522,10 @@ compute_lin_bks_counts <- function(files,
                                    bam_pattern = "_hisat2\\.bam$",
                                    progress = TRUE,
                                    recycle = FALSE,
-                                   samples = NULL) {
+                                   samples = NULL,
+                                   scheduler = "auto",
+                                   slurm_resources = list(),
+                                   BPPARAM = NULL) {
   strand_specific <- as.integer(strand_specific)
   circ <- parse_circ_ids(circ_ids)          # unique, input order
   circ$key <- .lin_key(circ$circ_id, strand_specific)
@@ -537,12 +605,16 @@ compute_lin_bks_counts <- function(files,
          call. = FALSE)
 
   if (nrow(todo)) {
-    tasks <- lapply(seq_len(nrow(todo)), function(i)
+    n_circ <- nrow(circ)
+    tasks <- lapply(seq_len(nrow(todo)), function(i) {
+      idx <- which(circ$key %in% todo$key[[i]])
       list(sample = todo$chunk[i], bam = bam_files[[todo$chunk[i]]],
-           circ = circ[key %in% todo$key[[i]], !"key"]))
-    new <- .run_lin_jobs(tasks, strand_specific = strand_specific,
-                         count_unspliced = count_unspliced, cpus = cpus,
-                         progress = progress)
+           idx = if (length(idx) == n_circ) NULL else idx)
+    })
+    bp <- .resolve_bpparam(BPPARAM, scheduler, cpus, slurm_resources,
+                           progress)
+    new <- .run_lin_jobs(circ, tasks, strand_specific = strand_specific,
+                         count_unspliced = count_unspliced, BPPARAM = bp)
     new <- new[circ, on = "circ_id", nomatch = NULL,
                .(chunk = sample, key = i.key, new_any = lin_any)]
     target[new, on = c("chunk", "key"), lin_any := i.new_any]
@@ -608,7 +680,10 @@ add_lin_bks_counts <- function(combined_prjs,
                                groups = NULL,
                                overwrite = FALSE,
                                progress = TRUE,
-                               recycle = TRUE) {
+                               recycle = TRUE,
+                               scheduler = "auto",
+                               slurm_resources = list(),
+                               BPPARAM = NULL) {
   circ_mt <- combined_prjs$circ_read_count_mt
   if (!data.table::is.data.table(circ_mt) || !"circ_id" %in% names(circ_mt))
     stop("combined_prjs has no circ_read_count_mt: run combine_ccp2_runs() ",
@@ -629,7 +704,10 @@ add_lin_bks_counts <- function(combined_prjs,
                                 groups = groups,
                                 progress = progress,
                                 recycle = recycle,
-                                samples = circ_samples)
+                                samples = circ_samples,
+                                scheduler = scheduler,
+                                slurm_resources = slurm_resources,
+                                BPPARAM = BPPARAM)
 
   ## same samples, in the same order, as the circRNA count matrix
   miss <- setdiff(circ_samples, colnames(lin))

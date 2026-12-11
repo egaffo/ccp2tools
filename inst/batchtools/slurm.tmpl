@@ -1,0 +1,31 @@
+#!/bin/bash
+## batchtools SLURM template used by ccp2tools::ccp2_bpparam().
+## Resources (see ?ccp2tools::ccp2_bpparam): walltime (s), memory (MB per CPU),
+## ncpus, partition, account, qos, sbatch_args, modules, setup.
+<%
+log.file <- fs::path_expand(log.file)
+opt <- function(flag, x) if (!is.null(x) && length(x) && nzchar(x[1]))
+  sprintf("#SBATCH %s=%s", flag, x[1]) else ""
+-%>
+#SBATCH --job-name=<%= job.name %>
+#SBATCH --output=<%= log.file %>
+#SBATCH --error=<%= log.file %>
+#SBATCH --time=<%= ceiling(resources$walltime / 60) %>
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=<%= resources$ncpus %>
+#SBATCH --mem-per-cpu=<%= resources$memory %>
+<%= opt("--partition", resources$partition) %>
+<%= opt("--account", resources$account) %>
+<%= opt("--qos", resources$qos) %>
+<%= paste(sprintf("#SBATCH %s", resources$sbatch_args), collapse = "\n") %>
+<%= if (array.jobs) sprintf("#SBATCH --array=1-%i", nrow(jobs)) else "" %>
+
+<%= paste(sprintf("module load %s", resources$modules), collapse = "\n") %>
+<%= paste(resources$setup, collapse = "\n") %>
+
+## same library paths and R as the session that submitted the jobs
+export R_LIBS="<%= resources$r_libs %>"
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+
+"<%= resources$rscript %>" --no-init-file -e 'batchtools::doJobCollection("<%= uri %>")'
