@@ -22,6 +22,18 @@
   Also installed as `scripts/collect_ccp2_runs.R`, with an example SLURM batch
   script `scripts/collect_ccp2_runs.sbatch`.
 * batchtools (SLURM) and optparse (command line) are suggested packages.
+* `R/Rscripts/bks_linear_read_count.R`: the BAM list may give the sample name
+  after a TAB on each line (default: file name without `_hisat2.bam`/`.bam`);
+  new `--scheduler` option (use `multicore` inside a pipeline, so that no
+  SLURM job is submitted).
+
+## Tests
+
+* `tests/test_bks_linear_counts.R`: linear fragment counts on a BAM built by
+  construction (spliced reads on each backsplice end, unspliced, soft-clipped,
+  off-by-one, antisense, secondary, pairs with one or both mates on a
+  junction, a contig name with `-`, `*` and `:`), for unstranded, forward and
+  reverse libraries, with and without unspliced fragments.
 
 # ccp2tools 0.2.1
 
