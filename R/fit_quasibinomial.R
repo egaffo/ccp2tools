@@ -11,7 +11,7 @@
 #' @return an object of class inheriting from "glm", as the output of the
 #'   [glm.fit()] function
 #'
-#' @import stats
+#' @importFrom stats as.formula median setNames
 #' @export
 #'
 fit_quasibinomial <-

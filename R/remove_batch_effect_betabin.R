@@ -19,7 +19,8 @@
 #' @param BPPARAM BiocParallelParam parallel back-end.
 #' @param ... Further arguments passed to optim within aod::betabin
 #'
-#' @import aod boot car data.table stats BiocParallel
+#' @import data.table BiocParallel
+#' @importFrom stats as.formula median setNames
 #' @export
 #'
 #' @seealso limma::removeBatchEffect()

@@ -35,6 +35,15 @@
   junction, a contig name with `-`, `*` and `:`), for unstranded, forward and
   reverse libraries, with and without unspliced fragments.
 
+## Bug fixes
+
+* Loading the package no longer prints 15 "replacing previous import"
+  warnings: car, boot and aod are no longer imported as a whole (they were
+  always called as `car::`, `boot::`, `aod::`), only `as.formula()`,
+  `median()` and `setNames()` are imported from stats, and GenomicRanges is
+  imported without `shift()` (data.table's is used, as before). One warning
+  from SummarizedExperiment itself remains.
+
 # ccp2tools 0.2.1
 
 ## Bug fixes

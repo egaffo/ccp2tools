@@ -11,7 +11,6 @@
 #' @param red character with the reduced model formula
 #'
 #' @return numeric P-value
-#' @import aod
 #' 
 #' @export
 #'

@@ -13,7 +13,7 @@
 #' @param design model design matrix
 #' @param ... not used
 #'
-#' @import stats car boot
+#' @importFrom stats as.formula median setNames
 #'
 #' @export
 #'

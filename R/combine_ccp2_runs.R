@@ -396,7 +396,7 @@ merge_lin_bks_counts <- function(files, groups = NULL, ...) {
 #' @return a data.table of the genes overlapping each circRNA, one row for each
 #' overlap.
 #'
-#' @import GenomicRanges
+#' @rawNamespace import(GenomicRanges, except = shift)
 #' @export
 #'
 #' @examples
@@ -697,7 +697,8 @@ merge_lin_counts <- function(prj_paths, groups = NULL, ...) {
 #'    \item {\code{gene_anno}}: the \link{GenomicRanges} representation of the gene
 #'    annotation GTF file.
 #'   }
-#' @import data.table tximport GenomicRanges
+#' @import data.table tximport
+#' @rawNamespace import(GenomicRanges, except = shift)
 #' @importFrom rtracklayer import
 #' @export
 #'
