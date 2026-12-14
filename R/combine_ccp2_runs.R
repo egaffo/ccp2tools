@@ -651,9 +651,10 @@ merge_lin_counts <- function(prj_paths, groups = NULL, ...) {
 #'   unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).
 #'   Strand filtering applies only to circRNA IDs carrying a strand
 #'   (\code{is_stranded = TRUE}).
-#' @param lin_count_unspliced when \code{recycle_existing_lincount = FALSE},
-#'   also count unspliced fragments crossing the backsplice ends (default:
-#'   \code{FALSE}).
+#' @param lin_count_unspliced also count unspliced fragments crossing the
+#'   backsplice ends (default: \code{TRUE}, as in CirComPara2). Stored counts
+#'   are recycled only when made with the same setting (and the same
+#'   \code{strand_specific}).
 #' @param is_paired_end logical indicating if the linear alignments are
 #'   paired-end (default: \code{TRUE})
 #' @param cpus number of parallel workers used to count the backsplice linear
@@ -773,7 +774,7 @@ combine_ccp2_runs <-
            is_stranded = TRUE,
            cpus = 1,
            strand_specific = 0L,
-           lin_count_unspliced = FALSE,
+           lin_count_unspliced = TRUE,
            lin_count_method = c("junction", "ccp2_legacy"),
            progress = TRUE,
            gtf_file = "auto",

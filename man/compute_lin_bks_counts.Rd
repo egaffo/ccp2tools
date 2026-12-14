@@ -11,7 +11,7 @@ compute_lin_bks_counts(
   is_paired_end = TRUE,
   cpus = 1,
   strand_specific = 0L,
-  count_unspliced = FALSE,
+  count_unspliced = TRUE,
   groups = NULL,
   bam_pattern = "_hisat2\\\\.bam$",
   progress = TRUE,
@@ -43,7 +43,8 @@ and chromosome.}
 unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).}
 
 \item{count_unspliced}{Also count fragments with an unspliced block
-crossing a boundary (pre-mRNA, intron retention). Default \code{FALSE}.}
+crossing a boundary (pre-mRNA, intron retention, read-through). Default
+\code{TRUE}, as in CirComPara2, so that the counts it stores are recycled.}
 
 \item{groups}{Optional \code{data.frame} mapping sample chunks to samples, as in
 \code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}}: chunk names (BAM sample names) as row names, sample

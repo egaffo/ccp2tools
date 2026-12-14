@@ -86,7 +86,7 @@ parse_circ_ids <- function(circ_ids) {
 #' @noRd
 count_bks_linear_one_bam <- function(bam_file, circ,
                                      strand_specific = 0L,
-                                     count_unspliced = FALSE) {
+                                     count_unspliced = TRUE) {
   circ <- data.table::copy(circ)    # helper columns are added by reference
 
   ## Only reads touching a boundary base can satisfy the definition:
@@ -319,7 +319,10 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 #'   are used as sample names; otherwise "_hisat2.bam"/".bam" is stripped from
 #'   the file name.
 #' @param strand_specific 0 (unstranded), 1 (forward) or 2 (reverse).
-#' @param count_unspliced Also count unspliced colinear fragments.
+#' @param count_unspliced Also count fragments with an unspliced block
+#'   crossing a backsplice end (pre-mRNA, intron retention, read-through);
+#'   default `TRUE`, as in CirComPara2. `FALSE` counts only fragments
+#'   linearly spliced on the ends.
 #' @param cpus Number of parallel workers: forked processes on this machine,
 #'   or SLURM jobs (see `scheduler`). Work is split into one task per BAM file
 #'   and chromosome.
@@ -340,7 +343,7 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 #' @export
 count_bks_linear_reads <- function(circ_ids, bam_files,
                                    strand_specific = 0L,
-                                   count_unspliced = FALSE,
+                                   count_unspliced = TRUE,
                                    cpus = 1L,
                                    progress = TRUE,
                                    verbose = TRUE,
@@ -410,7 +413,7 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
 write_lin_bks_counts <- function(circ_ids, bam_files,
                                  out_file = "bks_lin_frag_counts.csv",
                                  strand_specific = 0L,
-                                 count_unspliced = FALSE,
+                                 count_unspliced = TRUE,
                                  cpus = 1L, progress = TRUE,
                                  scheduler = "auto",
                                  slurm_resources = list(),
@@ -494,7 +497,8 @@ read_lin_bks_counts <- function(
 #' @param strand_specific Library strandedness, as in featureCounts: 0
 #'   unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).
 #' @param count_unspliced Also count fragments with an unspliced block
-#'   crossing a boundary (pre-mRNA, intron retention). Default `FALSE`.
+#'   crossing a boundary (pre-mRNA, intron retention, read-through). Default
+#'   `TRUE`, as in CirComPara2, so that the counts it stores are recycled.
 #' @param groups Optional `data.frame` mapping sample chunks to samples, as in
 #'   [combine_ccp2_runs()]: chunk names (BAM sample names) as row names, sample
 #'   IDs in the first column. Chunk counts are summed per sample, which is
@@ -519,7 +523,7 @@ compute_lin_bks_counts <- function(files,
                                    is_paired_end = TRUE,
                                    cpus = 1,
                                    strand_specific = 0L,
-                                   count_unspliced = FALSE,
+                                   count_unspliced = TRUE,
                                    groups = NULL,
                                    bam_pattern = "_hisat2\\.bam$",
                                    progress = TRUE,
@@ -559,10 +563,14 @@ compute_lin_bks_counts <- function(files,
       ## NB: not inside stored[...], where `strand_specific` is a column
       stored$key <- .lin_key(stored$circ_id, strand_specific)
       stored <- stored[key %in% circ$key]
+      ## circRNAs that differ only by strand share a key when unstranded:
+      ## same key in one file is expected, in two files is a conflict
       dup <- duplicated(stored, by = c("sample_id", "key"))
-      if (any(dup))
+      multi <- stored[, .(n = data.table::uniqueN(file)),
+                      by = .(sample_id, key)][n > 1L]
+      if (nrow(multi))
         warning("sample(s) stored in more than one file, using the first: ",
-                paste(unique(stored$sample_id[dup]), collapse = ", "),
+                paste(unique(multi$sample_id), collapse = ", "),
                 call. = FALSE)
       stored <- stored[!dup, .(chunk = sample_id, key, lin_any)]
     }
@@ -589,7 +597,10 @@ compute_lin_bks_counts <- function(files,
          call. = FALSE)
 
   ## ---- what is missing ------------------------------------------------------
-  target <- data.table::CJ(chunk = chunks, key = circ$key, sorted = FALSE)
+  ## one row per chunk x key: unstranded, circRNAs that differ only by strand
+  ## share a key, and are counted (and summed over chunks) once
+  target <- data.table::CJ(chunk = chunks, key = unique(circ$key),
+                           sorted = FALSE)
   if (!is.null(stored)) {
     target <- stored[target, on = c("chunk", "key")]
   } else {
@@ -617,8 +628,8 @@ compute_lin_bks_counts <- function(files,
                            progress, n_samples = length(tasks))
     new <- .run_lin_jobs(circ, tasks, strand_specific = strand_specific,
                          count_unspliced = count_unspliced, BPPARAM = bp)
-    new <- new[circ, on = "circ_id", nomatch = NULL,
-               .(chunk = sample, key = i.key, new_any = lin_any)]
+    new <- unique(new[circ, on = "circ_id", nomatch = NULL,
+                      .(chunk = sample, key = i.key, new_any = lin_any)])
     target[new, on = c("chunk", "key"), lin_any := i.new_any]
   }
 
@@ -678,7 +689,7 @@ add_lin_bks_counts <- function(combined_prjs,
                                files,
                                cpus = 1,
                                strand_specific = 0L,
-                               count_unspliced = FALSE,
+                               count_unspliced = TRUE,
                                groups = NULL,
                                overwrite = FALSE,
                                progress = TRUE,

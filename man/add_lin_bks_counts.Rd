@@ -9,7 +9,7 @@ add_lin_bks_counts(
   files,
   cpus = 1,
   strand_specific = 0L,
-  count_unspliced = FALSE,
+  count_unspliced = TRUE,
   groups = NULL,
   overwrite = FALSE,
   progress = TRUE,
@@ -34,7 +34,8 @@ and chromosome.}
 unstranded (default), 1 forward, 2 reverse (e.g. dUTP/TruSeq stranded).}
 
 \item{count_unspliced}{Also count fragments with an unspliced block
-crossing a boundary (pre-mRNA, intron retention). Default \code{FALSE}.}
+crossing a boundary (pre-mRNA, intron retention, read-through). Default
+\code{TRUE}, as in CirComPara2, so that the counts it stores are recycled.}
 
 \item{groups}{The sample-chunk \code{data.frame} used in \code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}},
 if any.}

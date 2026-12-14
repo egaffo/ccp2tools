@@ -97,6 +97,7 @@ check(0L, TRUE, list("chr1:1000-2000:+" = c(5, 2, 6),
 ## strand-less IDs count both strands
 res <- count_bks_linear_reads(c("chr1:1000-2000", paste0(hla, ":500-800")),
                               bam_files, strand_specific = 1L,
+                              count_unspliced = FALSE,
                               scheduler = "serial", progress = FALSE,
                               verbose = FALSE)$counts
 stopifnot(identical(as.integer(res$smp), c(5L, 1L)))
@@ -104,8 +105,8 @@ stopifnot(identical(as.integer(res$smp), c(5L, 1L)))
 ## stored format: header, all pairs, settings; read back unchanged
 out <- file.path(td, "bks_lin_frag_counts.csv")
 w <- write_lin_bks_counts(circ_ids, bam_files, out_file = out,
-                          strand_specific = 2L, scheduler = "serial",
-                          progress = FALSE)
+                          strand_specific = 2L, count_unspliced = FALSE,
+                          scheduler = "serial", progress = FALSE)
 r <- read_lin_bks_counts(out)
 stopifnot(identical(names(r)[1:8],
                     c("sample_id", "circ_id", "lin_start", "lin_end",
@@ -117,9 +118,46 @@ stopifnot(identical(names(r)[1:8],
 
 ## compute_lin_bks_counts() on explicit BAM files gives the same numbers
 cl <- compute_lin_bks_counts(bam, circ_ids, strand_specific = 2L,
+                             count_unspliced = FALSE,
                              scheduler = "serial", progress = FALSE,
                              bam_pattern = "\\.bam$")
 stopifnot(identical(as.numeric(cl[[2]]), c(1, 4, 1, 0)))
+
+## unspliced fragments are counted by default (as CirComPara2 does by
+## default): same numbers as check(0L, TRUE, ...) above
+d <- count_bks_linear_reads(circ_ids, bam_files, scheduler = "serial",
+                            progress = FALSE, verbose = FALSE)$by_end
+stopifnot(identical(d[match(circ_ids, circ_id), lin_any], c(6L, 6L, 5L, 1L)),
+          isTRUE(formals(combine_ccp2_runs)$lin_count_unspliced),
+          isTRUE(formals(write_lin_bks_counts)$count_unspliced),
+          isTRUE(formals(compute_lin_bks_counts)$count_unspliced),
+          isTRUE(formals(add_lin_bks_counts)$count_unspliced))
+
+## counts stored by a CirComPara2 run with its default settings are recycled
+## by compute_lin_bks_counts() with its default settings: the project holds
+## no BAM file, so anything not recycled would fail
+prj <- file.path(td, "prj"); dir.create(prj)
+write_lin_bks_counts(circ_ids, bam_files,
+                     out_file = file.path(prj, "bks_lin_frag_counts.csv"),
+                     strand_specific = 0L, count_unspliced = TRUE,
+                     scheduler = "serial", progress = FALSE)
+## (unstranded: C1 and C2, same coordinates on opposite strands, share
+## their counts once, neither summed twice nor reported as duplicates)
+warns <- character()
+rc <- tryCatch(withCallingHandlers(
+  compute_lin_bks_counts(prj, circ_ids, recycle = TRUE,
+                         scheduler = "serial", progress = FALSE),
+  warning = function(w) {
+    warns <<- c(warns, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  }), error = function(e) e)
+stopifnot(!inherits(rc, "error"),
+          identical(as.numeric(rc$smp), c(6, 6, 5, 1)),
+          !any(grepl("more than one file", warns)))
+## and the same counted from the BAM file
+fr <- compute_lin_bks_counts(bam, circ_ids, scheduler = "serial",
+                             progress = FALSE, bam_pattern = "\\.bam$")
+stopifnot(identical(as.numeric(fr[[2]]), c(6, 6, 5, 1)))
 
 ## unparsable IDs are rejected
 stopifnot(inherits(try(count_bks_linear_reads("chr1_1000_2000", bam_files,

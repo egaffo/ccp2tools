@@ -9,7 +9,7 @@ write_lin_bks_counts(
   bam_files,
   out_file = "bks_lin_frag_counts.csv",
   strand_specific = 0L,
-  count_unspliced = FALSE,
+  count_unspliced = TRUE,
   cpus = 1L,
   progress = TRUE,
   scheduler = "auto",
@@ -28,7 +28,10 @@ the file name.}
 
 \item{strand_specific}{0 (unstranded), 1 (forward) or 2 (reverse).}
 
-\item{count_unspliced}{Also count unspliced colinear fragments.}
+\item{count_unspliced}{Also count fragments with an unspliced block
+crossing a backsplice end (pre-mRNA, intron retention, read-through);
+default \code{TRUE}, as in CirComPara2. \code{FALSE} counts only fragments
+linearly spliced on the ends.}
 
 \item{cpus}{Number of parallel workers: forked processes on this machine,
 or SLURM jobs (see \code{scheduler}). Work is split into one task per BAM file
