@@ -1,4 +1,24 @@
-# ccp2tools (development version)
+# ccp2tools 0.3.0
+
+## Changes in behaviour
+
+* Linear backsplice counts (`compute_lin_bks_counts()`, and
+  `combine_ccp2_runs()` with `recycle_existing_lincount = FALSE`) are now
+  computed from junction coordinates with GenomicAlignments instead of
+  featureCounts (`splitOnly`): a fragment is counted when it has an intron
+  ending on the base before the circRNA start, or starting on the base after
+  its end. Soft-clipped backsplice reads and reads inside the circRNA are no
+  longer counted, and circRNAs that share a backsplice site all get its
+  counts. Counts therefore differ from those of ccp2tools 0.2.x: recount
+  rather than mix them. Stored counts record their method (`junction_v1`) and
+  settings, and are recycled only when both match.
+* Unspliced fragments crossing a backsplice end (pre-mRNA, intron retention,
+  read-through) are counted by default (`count_unspliced = TRUE`,
+  `combine_ccp2_runs(lin_count_unspliced = TRUE)`), as CirComPara2 does by
+  default, so that the counts it stores are recycled. Use `FALSE` (or
+  `--spliced_only` in the command-line scripts) for linearly spliced
+  fragments only; ccp2tools 0.2.x counted only those.
+* Rsubread is no longer a dependency.
 
 ## New features
 
