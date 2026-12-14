@@ -55,7 +55,11 @@
 #' The SLURM job files go in `registry_dir`, which must be on a file system
 #' shared by the compute nodes (the default, a new directory in the working
 #' directory, usually is); it is deleted when the jobs are done. The jobs run
-#' the same `Rscript` and library paths as the calling session.
+#' the same `Rscript` and library paths ([.libPaths()]) as the calling
+#' session, so the R libraries with ccp2tools and its dependencies must also
+#' be on a shared file system (a personal library under a home directory
+#' that the compute nodes do not mount fails with "there is no package
+#' called ...").
 #'
 #' @param scheduler `"auto"` (default), `"multicore"` (forked processes),
 #'   `"slurm"` or `"serial"`.
