@@ -62,8 +62,9 @@ get the sample names.}
 samples are neither counted nor returned.}
 
 \item{scheduler}{Where the tasks run: \code{"auto"} (default; with \code{cpus > 1},
-SLURM jobs if \code{sbatch} and the batchtools package are available and R is
-not already running inside a SLURM job, forked processes otherwise), \code{"multicore"},
+SLURM jobs if \code{sbatch} and the batchtools package are available, R is
+not already running inside a SLURM job and more than 100 BAM files are
+counted, forked processes otherwise), \code{"multicore"},
 \code{"slurm"} or \code{"serial"}. See \code{\link[=ccp2_bpparam]{ccp2_bpparam()}}.}
 
 \item{slurm_resources}{Named list of SLURM job resources (partition,

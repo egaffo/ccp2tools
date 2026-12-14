@@ -662,8 +662,8 @@ merge_lin_counts <- function(prj_paths, groups = NULL, ...) {
 #' @param scheduler where the backsplice linear read counting runs:
 #'   \code{"auto"} (default: with \code{cpus > 1}, SLURM jobs if
 #'   \code{sbatch} and the batchtools
-#'   package are available and R is not already running inside a SLURM job,
-#'   forked processes otherwise), \code{"multicore"}, \code{"slurm"} or
+#'   package are available, R is not already running inside a SLURM job and
+#'   more than 100 samples are counted, forked processes otherwise), \code{"multicore"}, \code{"slurm"} or
 #'   \code{"serial"}. See [ccp2_bpparam()].
 #' @param slurm_resources named list of SLURM job resources (e.g.
 #'   \code{partition}, \code{memory}, \code{walltime}), see [ccp2_bpparam()].

@@ -32,4 +32,4 @@ Imports:
     methods
 Suggests: DESeq2, edgeR, batchtools, optparse
 Roxygen: list(markdown = TRUE)
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2

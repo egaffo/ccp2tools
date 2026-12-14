@@ -225,13 +225,13 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 #' Pick the BiocParallelParam from the user arguments
 #' @noRd
 .resolve_bpparam <- function(BPPARAM, scheduler, cpus, slurm_resources,
-                             progress) {
+                             progress, n_samples) {
   if (!is.null(BPPARAM)) {
     if (!methods::is(BPPARAM, "BiocParallelParam"))
       stop("BPPARAM must be a BiocParallelParam", call. = FALSE)
     return(BPPARAM)
   }
-  ccp2_bpparam(scheduler = scheduler, workers = cpus,
+  ccp2_bpparam(scheduler = scheduler, workers = cpus, n_samples = n_samples,
                slurm_resources = slurm_resources, progress = progress)
 }
 
@@ -324,8 +324,9 @@ count_bks_linear_one_bam <- function(bam_file, circ,
 #'   or SLURM jobs (see `scheduler`). Work is split into one task per BAM file
 #'   and chromosome.
 #' @param scheduler Where the tasks run: `"auto"` (default; with `cpus > 1`,
-#'   SLURM jobs if `sbatch` and the batchtools package are available and R is
-#'   not already running inside a SLURM job, forked processes otherwise), `"multicore"`,
+#'   SLURM jobs if `sbatch` and the batchtools package are available, R is
+#'   not already running inside a SLURM job and more than 100 BAM files are
+#'   counted, forked processes otherwise), `"multicore"`,
 #'   `"slurm"` or `"serial"`. See [ccp2_bpparam()].
 #' @param slurm_resources Named list of SLURM job resources (partition,
 #'   memory, walltime, ...), see [ccp2_bpparam()].
@@ -361,7 +362,8 @@ count_bks_linear_reads <- function(circ_ids, bam_files,
 
   tasks <- lapply(names(bam_files), function(smp)
     list(sample = smp, bam = bam_files[[smp]], idx = NULL))
-  bp <- .resolve_bpparam(BPPARAM, scheduler, cpus, slurm_resources, progress)
+  bp <- .resolve_bpparam(BPPARAM, scheduler, cpus, slurm_resources, progress,
+                         n_samples = length(tasks))
   res <- .run_lin_jobs(circ, tasks, strand_specific = strand_specific,
                        count_unspliced = count_unspliced, BPPARAM = bp,
                        verbose = verbose)
@@ -612,7 +614,7 @@ compute_lin_bks_counts <- function(files,
            idx = if (length(idx) == n_circ) NULL else idx)
     })
     bp <- .resolve_bpparam(BPPARAM, scheduler, cpus, slurm_resources,
-                           progress)
+                           progress, n_samples = length(tasks))
     new <- .run_lin_jobs(circ, tasks, strand_specific = strand_specific,
                          count_unspliced = count_unspliced, BPPARAM = bp)
     new <- new[circ, on = "circ_id", nomatch = NULL,

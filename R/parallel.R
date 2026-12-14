@@ -10,6 +10,11 @@
     requireNamespace("batchtools", quietly = TRUE)
 }
 
+#' With scheduler = "auto", SLURM jobs are used only for more samples than
+#' this: below it, starting SLURM jobs costs more than it saves.
+#' @noRd
+.SLURM_MIN_SAMPLES <- 100L
+
 #' Are we running inside a SLURM allocation (sbatch/srun job)?
 #' @noRd
 .in_slurm_job <- function() nzchar(Sys.getenv("SLURM_JOB_ID"))
@@ -35,9 +40,12 @@
 #' * inside a SLURM job (`SLURM_JOB_ID` set, e.g. a script run with
 #'   `sbatch`), tasks run as forked processes on the allocated CPUs
 #'   (`SLURM_CPUS_PER_TASK` caps `workers`);
-#' * otherwise, if `sbatch` is on the `PATH` and the batchtools package is
-#'   installed, tasks are submitted as SLURM jobs;
+#' * otherwise, if `sbatch` is on the `PATH`, the batchtools package is
+#'   installed and more than 100 samples (`n_samples`) are to be counted,
+#'   tasks are submitted as SLURM jobs;
 #' * otherwise, they run as forked processes on this machine.
+#'
+#' Use `scheduler = "slurm"` to submit SLURM jobs for fewer samples.
 #'
 #' With SLURM, `workers` is the number of SLURM jobs: the tasks are split into
 #' `workers` chunks, each run serially in one single-CPU job. The R session
@@ -52,6 +60,10 @@
 #' @param scheduler `"auto"` (default), `"multicore"` (forked processes),
 #'   `"slurm"` or `"serial"`.
 #' @param workers Number of forked processes, or of SLURM jobs.
+#' @param n_samples Number of samples (BAM files) to count. With
+#'   `scheduler = "auto"`, SLURM jobs are used only for more than 100; when
+#'   `NULL` (unknown), tasks run on this machine. The counting functions set
+#'   it.
 #' @param slurm_resources Named list of SLURM job resources: `walltime`
 #'   (seconds, default 86400), `memory` (MB per CPU, default 4096),
 #'   `partition`, `account`, `qos` and `sbatch_args` (character vector of
@@ -73,6 +85,7 @@
 #' }
 ccp2_bpparam <- function(scheduler = c("auto", "multicore", "slurm", "serial"),
                          workers = 1L,
+                         n_samples = NULL,
                          slurm_resources = list(),
                          registry_dir = NULL,
                          progress = TRUE) {
@@ -80,11 +93,12 @@ ccp2_bpparam <- function(scheduler = c("auto", "multicore", "slurm", "serial"),
   workers <- max(1L, as.integer(workers))
 
   if (scheduler == "auto") {
+    many <- !is.null(n_samples) && n_samples > .SLURM_MIN_SAMPLES
     scheduler <- if (workers == 1L) {
       "serial"
     } else if (.in_slurm_job()) {
       "multicore"
-    } else if (.slurm_available()) {
+    } else if (many && .slurm_available()) {
       "slurm"
     } else {
       "multicore"
@@ -98,10 +112,15 @@ ccp2_bpparam <- function(scheduler = c("auto", "multicore", "slurm", "serial"),
       }
     }
     if (scheduler == "multicore" && !.in_slurm_job() &&
-        nzchar(Sys.which("sbatch")) &&
-        !requireNamespace("batchtools", quietly = TRUE))
-      message("SLURM found but the batchtools package is not installed: ",
-              "running on this machine. Install batchtools to use SLURM.")
+        nzchar(Sys.which("sbatch"))) {
+      if (!many)
+        message("SLURM found, but not more than ", .SLURM_MIN_SAMPLES,
+                " samples to count: running on this machine. ",
+                "Use scheduler = \"slurm\" to submit SLURM jobs.")
+      else if (!requireNamespace("batchtools", quietly = TRUE))
+        message("SLURM found but the batchtools package is not installed: ",
+                "running on this machine. Install batchtools to use SLURM.")
+    }
   }
 
   if (scheduler == "multicore" &&

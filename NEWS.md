@@ -8,12 +8,15 @@
   jobs. New arguments `scheduler` (`"auto"`, `"multicore"`, `"slurm"`,
   `"serial"`), `slurm_resources` and `BPPARAM`. With the default `"auto"` and
   `cpus > 1`, tasks (one per BAM file x chromosome) are submitted as `cpus`
-  SLURM jobs when `sbatch` and the batchtools package are available, and run
-  on the CPUs of the current job when R already runs inside a SLURM job; they
-  run as forked processes otherwise. `cpus = 1` stays serial. When a SLURM
-  job fails, the error shows the end of its log.
+  SLURM jobs when `sbatch` and the batchtools package are available and more
+  than 100 samples (BAM files) are to be counted, and run on the CPUs of the
+  current job when R already runs inside a SLURM job; they run as forked
+  processes otherwise (for 100 samples or fewer, `scheduler = "slurm"` still
+  submits SLURM jobs). `cpus = 1` stays serial. When a SLURM job fails, the
+  error shows the end of its log.
 * `ccp2_bpparam()` builds the parallel back end (e.g. SLURM partition,
-  memory, time limit, extra `sbatch` options, environment setup).
+  memory, time limit, extra `sbatch` options, environment setup); with
+  `"auto"`, its `n_samples` argument decides whether SLURM is used.
 * `collect_ccp2_runs()` combines CirComPara2 runs and saves the combined
   object, `SummarizedExperiment`s and tables to files;
   `collect_ccp2_runs_cli()` runs it from a terminal or a batch script, with no
@@ -34,6 +37,9 @@
   off-by-one, antisense, secondary, pairs with one or both mates on a
   junction, a contig name with `-`, `*` and `:`), for unstranded, forward and
   reverse libraries, with and without unspliced fragments.
+* `tests/test_bpparam.R`: which back end `scheduler = "auto"` picks (SLURM
+  only for more than 100 samples, never inside a SLURM job), with fake
+  `sbatch`/`squeue` commands.
 
 ## Bug fixes
 

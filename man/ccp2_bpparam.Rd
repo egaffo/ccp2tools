@@ -7,6 +7,7 @@
 ccp2_bpparam(
   scheduler = c("auto", "multicore", "slurm", "serial"),
   workers = 1L,
+  n_samples = NULL,
   slurm_resources = list(),
   registry_dir = NULL,
   progress = TRUE
@@ -17,6 +18,11 @@ ccp2_bpparam(
 \code{"slurm"} or \code{"serial"}.}
 
 \item{workers}{Number of forked processes, or of SLURM jobs.}
+
+\item{n_samples}{Number of samples (BAM files) to count. With
+\code{scheduler = "auto"}, SLURM jobs are used only for more than 100; when
+\code{NULL} (unknown), tasks run on this machine. The counting functions set
+it.}
 
 \item{slurm_resources}{Named list of SLURM job resources: \code{walltime}
 (seconds, default 86400), \code{memory} (MB per CPU, default 4096),
@@ -45,10 +51,13 @@ With \code{scheduler = "auto"}:
 \item inside a SLURM job (\code{SLURM_JOB_ID} set, e.g. a script run with
 \code{sbatch}), tasks run as forked processes on the allocated CPUs
 (\code{SLURM_CPUS_PER_TASK} caps \code{workers});
-\item otherwise, if \code{sbatch} is on the \code{PATH} and the batchtools package is
-installed, tasks are submitted as SLURM jobs;
+\item otherwise, if \code{sbatch} is on the \code{PATH}, the batchtools package is
+installed and more than 100 samples (\code{n_samples}) are to be counted,
+tasks are submitted as SLURM jobs;
 \item otherwise, they run as forked processes on this machine.
 }
+
+Use \code{scheduler = "slurm"} to submit SLURM jobs for fewer samples.
 
 With SLURM, \code{workers} is the number of SLURM jobs: the tasks are split into
 \code{workers} chunks, each run serially in one single-CPU job. The R session

@@ -41,15 +41,17 @@ export(test_betabin)
 export(to_summarized_experiment)
 export(write_lin_bks_counts)
 import(BiocParallel)
+import(GenomicRanges, except = shift)
 import(R.utils)
 import(bedr)
 import(data.table)
 import(tximport)
-import(GenomicRanges, except = shift)
 importFrom(BiocParallel,bplapply)
 importFrom(data.table,.SD)
 importFrom(rtracklayer,import)
-importFrom(stats,as.formula)
-importFrom(stats,median)
-importFrom(stats,setNames)
+importFrom(stats,
+  as.formula,
+  median,
+  setNames
+)
 importFrom(tximport,tximport)
