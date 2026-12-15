@@ -10,8 +10,10 @@ merge_ccp_counts(files, groups = NULL)
 \item{files}{the path of a CirComPara2 run, or a text file listing the paths
 of multiple CirComPara2 run to merge.}
 
-\item{is_list_file}{set TRUE if "files" is a text file listing the projects
-to merge}
+\item{groups}{if the sequencing of a sample was split into multiple chunks,
+a data frame with the chunk names as rownames and one column with the
+sample each chunk belongs to; NULL (default) for no grouping. See
+\code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}}.}
 }
 \value{
 A \code{data.table} with the following columns:

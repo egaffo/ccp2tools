@@ -6,6 +6,9 @@
 \usage{
 format_cf(input_file)
 }
+\arguments{
+\item{input_file}{The circRNA_finder output file}
+}
 \value{
 a data.table with two columns: circ_id and read_count
 }

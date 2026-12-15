@@ -12,6 +12,11 @@ merge_read_stats(prj_dirs, groups = NULL)
 to be merged.
 \code{read_statistics/read_stats_collect/processing_and_mapped_read_counts.csv}
 files will be retrieved from each directory of the \code{prj_dirs} list.}
+
+\item{groups}{if the sequencing of a sample was split into multiple chunks,
+a data frame with the chunk names as rownames and one column with the
+sample each chunk belongs to; NULL (default) for no grouping. See
+\code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}}.}
 }
 \value{
 a \link{data.table} of read statistics, one row per sample

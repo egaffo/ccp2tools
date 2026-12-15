@@ -15,6 +15,13 @@ get_gene_expression_files(
 \arguments{
 \item{transcripts.gtf.files}{The transcripts.gtf files as output by Stringtie}
 
+\item{gene_raw_counts_list}{A text file listing the gene raw count files}
+
+\item{gene.xpr.file}{A text file listing the gene expression files}
+
+\item{trx_raw_counts_list}{A text file listing the transcript raw count
+files}
+
 \item{results.dir}{The output directory path}
 }
 \description{

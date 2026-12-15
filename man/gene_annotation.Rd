@@ -11,6 +11,9 @@ gene_annotation(
 )
 }
 \arguments{
+\item{combined_circrnas}{The combined_circrnas.gtf.gz file, or a text file
+listing such files}
+
 \item{cluster_dist}{The maximum distance allowed to cluster intergenic circRNAs}
 
 \item{outdir}{Output directory were circ_to_genes.tsv and gene_to_circ.tsv will be saved}

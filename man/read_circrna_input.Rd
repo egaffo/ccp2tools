@@ -6,6 +6,9 @@
 \usage{
 read_circrna_input(input_file)
 }
+\arguments{
+\item{input_file}{A circRNA detection tool's output file}
+}
 \value{
 a "circ_id, read_count" data.table with BED circRNA coordinates
 }

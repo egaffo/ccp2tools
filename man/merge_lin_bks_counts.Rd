@@ -8,6 +8,13 @@ merge_lin_bks_counts(files, groups = NULL, ...)
 }
 \arguments{
 \item{files}{the paths of CirComPara2 runs to merge.}
+
+\item{groups}{if the sequencing of a sample was split into multiple chunks,
+a data frame with the chunk names as rownames and one column with the
+sample each chunk belongs to; NULL (default) for no grouping. See
+\code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}}.}
+
+\item{...}{not used}
 }
 \description{
 Merge the counts of the reads linearly spliced on the backsplice junctions

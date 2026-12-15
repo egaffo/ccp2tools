@@ -18,7 +18,7 @@ filter_findcirc_res(
 
 \item{minqual}{Minimum quality of backsplice end mapping}
 
-\item{filter_tags}{Comma separated list of tags that have to be present in
+\item{flags}{Comma separated list of tags that have to be present in
 rows of the Find_circ BED file}
 }
 \value{

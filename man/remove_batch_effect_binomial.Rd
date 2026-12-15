@@ -12,6 +12,20 @@ remove_batch_effect_binomial(
   ...
 )
 }
+\arguments{
+\item{x}{a numeric matrix of proportions (values between 0 and 1), one row
+per feature and one column per sample}
+
+\item{batch}{a vector or factor with the batch of each sample; NULL to
+return \code{x} unchanged}
+
+\item{covariates}{a matrix (or vector) of further covariates to remove,
+one row per sample}
+
+\item{design}{a design matrix of the effects to keep, one row per sample}
+
+\item{...}{not used}
+}
 \description{
 A function to remove batch effects from a matrix of proportion
 values. Like the homonymous function from the limma package but for values in

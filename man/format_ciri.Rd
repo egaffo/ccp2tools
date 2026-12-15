@@ -6,6 +6,9 @@
 \usage{
 format_ciri(input_file)
 }
+\arguments{
+\item{input_file}{The CIRI2 output file}
+}
 \value{
 a data.table with two columns: circ_id and read_count
 }

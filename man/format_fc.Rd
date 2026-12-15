@@ -6,6 +6,9 @@
 \usage{
 format_fc(input_file)
 }
+\arguments{
+\item{input_file}{The Find_circ output file}
+}
 \value{
 a data.table with two columns: circ_id and read_count
 }

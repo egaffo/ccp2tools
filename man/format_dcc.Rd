@@ -6,6 +6,9 @@
 \usage{
 format_dcc(input_file)
 }
+\arguments{
+\item{input_file}{The DCC output file}
+}
 \value{
 a data.table with two columns: circ_id and read_count
 }

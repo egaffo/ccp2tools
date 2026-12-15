@@ -5,11 +5,14 @@
 #' between 0 and 1 . Useful to correct batch effects from CLP matrices.
 #'
 #' @author Enrico Gaffo
-#' @param x
-#' @param batch
-#' @param covariates
-#' @param design
-#' @param ...
+#' @param x a numeric matrix of proportions (values between 0 and 1), one row
+#'   per feature and one column per sample
+#' @param batch a vector or factor with the batch of each sample; NULL to
+#'   return \code{x} unchanged
+#' @param covariates a matrix (or vector) of further covariates to remove,
+#'   one row per sample
+#' @param design a design matrix of the effects to keep, one row per sample
+#' @param ... not used
 #'
 #' @return
 #' @export

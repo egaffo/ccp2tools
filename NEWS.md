@@ -1,5 +1,9 @@
 # ccp2tools (development version)
 
+* Documented every function argument and dropped a broken link to
+  `rtracklayer::import()`: `R CMD check` no longer gives WARNINGs, so the
+  GitHub R-CMD-check workflow passes again.
+
 # ccp2tools 0.3.0
 
 ## Changes in behaviour

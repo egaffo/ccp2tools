@@ -6,6 +6,9 @@
 \usage{
 format_ce2(input_file)
 }
+\arguments{
+\item{input_file}{The CIRCexplorer2 output file}
+}
 \value{
 a data.table with two columns: circ_id and read_count
 }

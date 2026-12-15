@@ -7,6 +7,13 @@
 merge_lin_counts(prj_paths, groups = NULL, ...)
 }
 \arguments{
+\item{prj_paths}{the paths of the CirComPara2 runs to merge}
+
+\item{groups}{if the sequencing of a sample was split into multiple chunks,
+a data frame with the chunk names as rownames and one column with the
+sample each chunk belongs to; NULL (default) for no grouping. See
+\code{\link[=combine_ccp2_runs]{combine_ccp2_runs()}}.}
+
 \item{...}{additional parameters used in tximport::tximport()}
 }
 \value{

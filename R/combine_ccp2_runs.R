@@ -5,6 +5,10 @@
 #'   to be merged.
 #'   \code{read_statistics/read_stats_collect/processing_and_mapped_read_counts.csv}
 #'   files will be retrieved from each directory of the \code{prj_dirs} list.
+#' @param groups if the sequencing of a sample was split into multiple chunks,
+#'   a data frame with the chunk names as rownames and one column with the
+#'   sample each chunk belongs to; NULL (default) for no grouping. See
+#'   [combine_ccp2_runs()].
 #'
 #' @return a \link{data.table} of read statistics, one row per sample
 #' @export
@@ -117,8 +121,10 @@ guess_strand <- function(strand_pattern, circ_methods = NULL) {
 #'
 #' @param files the path of a CirComPara2 run, or a text file listing the paths
 #'   of multiple CirComPara2 run to merge.
-#' @param is_list_file set TRUE if "files" is a text file listing the projects
-#'   to merge
+#' @param groups if the sequencing of a sample was split into multiple chunks,
+#'   a data frame with the chunk names as rownames and one column with the
+#'   sample each chunk belongs to; NULL (default) for no grouping. See
+#'   [combine_ccp2_runs()].
 #'
 #' @return
 #' A `data.table` with the following columns:
@@ -304,6 +310,11 @@ merge_ccp_counts <- function(files, groups = NULL) {
 #' Merge the counts of the reads linearly spliced on the backsplice junctions
 #'
 #' @param files the paths of CirComPara2 runs to merge.
+#' @param groups if the sequencing of a sample was split into multiple chunks,
+#'   a data frame with the chunk names as rownames and one column with the
+#'   sample each chunk belongs to; NULL (default) for no grouping. See
+#'   [combine_ccp2_runs()].
+#' @param ... not used
 #'
 #' @return
 #' @export
@@ -391,7 +402,7 @@ merge_lin_bks_counts <- function(files, groups = NULL, ...) {
 #' @param circ_ids a list of circRNA identifiers in the form of
 #' *chr:start-end:strand*
 #' @param gtf_gr a GenomicRanges object obtained from the Ensemble GTF gene
-#'   annotation file (hint: use the [rtracklayer::import()] function)
+#'   annotation file (hint: use the \code{rtracklayer::import()} function)
 #'
 #' @return a data.table of the genes overlapping each circRNA, one row for each
 #' overlap.
@@ -451,7 +462,11 @@ get_circrna_host_genes <- function(circ_ids, gtf_gr) {
 
 #' Merge multiple CirComPara2 runs to get linear transcript/gene expression
 #'
-#' @param prj_paths
+#' @param prj_paths the paths of the CirComPara2 runs to merge
+#' @param groups if the sequencing of a sample was split into multiple chunks,
+#'   a data frame with the chunk names as rownames and one column with the
+#'   sample each chunk belongs to; NULL (default) for no grouping. See
+#'   [combine_ccp2_runs()].
 #' @param ... additional parameters used in tximport::tximport()
 #'
 #' @return
