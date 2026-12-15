@@ -120,7 +120,8 @@ function for linear gene expression}
 a list of six elements:
 \enumerate{
 \item {\code{circ_read_count_mt}}: the matrix of the merged samples'
-backspliced read counts, \code{merge_circs = TRUE}, \code{NA} otherwise;
+backspliced read counts, \code{merge_circs = TRUE}, \code{NA} otherwise.
+Samples without reliable circRNAs are kept, with 0 counts;
 \item {\code{lin_read_count_mt}}: the matrix of the merged samples'
 backsplice linear read counts if \code{merge_lin_bks = TRUE}, \code{NA}
 otherwise;

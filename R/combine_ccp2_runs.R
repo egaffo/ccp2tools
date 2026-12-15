@@ -55,9 +55,12 @@ merge_read_stats <- function(prj_dirs, groups = NULL) {
         data.table::data.table(Sample = groups[, 1], Chunk = rownames(groups)),
         data.table::copy(merged_stats)[, Chunk := Sample][, Sample := NULL][],
         by = "Chunk"
-      )[, lapply(.SD, sum),
-        by = Sample,
-        .SDcols = num_cols]
+      )[, lapply(.SD, function(x) {
+        ## a chunk without circRNAs has no column of the circRNA methods: NA
+        if (all(is.na(x))) x[1] else sum(x, na.rm = TRUE)
+      }),
+      by = Sample,
+      .SDcols = num_cols]
   }
 
   merged_stats
@@ -168,7 +171,13 @@ merge_ccp_counts <- function(files, groups = NULL) {
                                       use.names = TRUE)
 
   if(!"strand" %in% colnames(ccp_counts)) {
-    ccp_counts$strand <- "*"
+    ccp_counts[, strand := "*"]
+  }
+
+  if (nrow(ccp_counts) == 0) {
+    ## no circRNA in any sample: fread() gives logical columns
+    chr_cols <- c("sample_id", "chr", "strand", "circ_methods")
+    ccp_counts[, (chr_cols) := lapply(.SD, as.character), .SDcols = chr_cols]
   }
 
   ## merge sample chunks
@@ -415,6 +424,15 @@ merge_lin_bks_counts <- function(files, groups = NULL, ...) {
 #' get_circrna_host_genes("10:1000676-1000868:+",
 #'                        rtracklayer::import("Homo_sapiens.GRCh38.108.gtf"))}
 get_circrna_host_genes <- function(circ_ids, gtf_gr) {
+  if (length(circ_ids) == 0) {
+    ## no circRNA: same columns, no rows
+    return(data.table::data.table(cbind(
+      data.frame(queryHits = integer(), subjectHits = integer(),
+                 circ_id = character()),
+      data.frame(gtf_gr[gtf_gr$type == "gene"])[0, ]
+    )))
+  }
+
   circ_dt <-
     data.table::data.table(circ_id = circ_ids)[, data.table::tstrsplit(circ_id,
                                                                        ":|-"),
@@ -700,7 +718,8 @@ merge_lin_counts <- function(prj_paths, groups = NULL, ...) {
 #' @return a list of six elements:
 #'  \enumerate{
 #'    \item {\code{circ_read_count_mt}}: the matrix of the merged samples'
-#'    backspliced read counts, \code{merge_circs = TRUE}, \code{NA} otherwise;
+#'    backspliced read counts, \code{merge_circs = TRUE}, \code{NA} otherwise.
+#'    Samples without reliable circRNAs are kept, with 0 counts;
 #'    \item {\code{lin_read_count_mt}}: the matrix of the merged samples'
 #'    backsplice linear read counts if \code{merge_lin_bks = TRUE}, \code{NA}
 #'    otherwise;
@@ -871,13 +890,31 @@ combine_ccp2_runs <-
       message(length(reliable_circ_ids), " reliable circRNAs were kept.")
 
       ## make the reliable circRNA expression matrix
-      ccp_counts_dt <-
-        data.table::dcast(
-          data = ccp_counts[circ_id %in% reliable_circ_ids],
-          formula = circ_id ~ sample_id,
-          value.var = "read.count",
-          fill = 0
-        )
+      if (length(reliable_circ_ids) > 0) {
+        ccp_counts_dt <-
+          data.table::dcast(
+            data = ccp_counts[circ_id %in% reliable_circ_ids],
+            formula = circ_id ~ sample_id,
+            value.var = "read.count",
+            fill = 0
+          )
+      } else {
+        ccp_counts_dt <- data.table::data.table(circ_id = character())
+      }
+
+      ## keep also the samples without reliable circRNAs, with 0 counts. The
+      ## samples without any circRNA are only in the read statistics.
+      samples <- unique(data.table::data.table(
+        sample_id = c(ccp_counts$sample_id, read_stats$Sample)
+      ))[order(sample_id)]
+      samples <- as.character(samples$sample_id)
+      no_circs <- setdiff(samples, colnames(ccp_counts_dt))
+      if (length(no_circs) > 0) {
+        message("Samples without reliable circRNAs (0 counts): ",
+                paste(no_circs, collapse = ", "))
+        ccp_counts_dt[, (no_circs) := 0L]
+      }
+      data.table::setcolorder(ccp_counts_dt, c("circ_id", samples))
 
       ## -------- compute circRNA host-gene annotation -------- ##
       if (!is.null(gtf_gr)) {
@@ -890,7 +927,11 @@ combine_ccp2_runs <-
     ## -------- merge the linearly spliced reads on the BJ -------- ##
 
     lin_bks_counts <- NA
-    if (merge_lin_bks) {
+    no_reliable <- merge_circs && nrow(ccp_counts_dt) == 0
+    if (merge_lin_bks && no_reliable) {
+      ## nothing to count: empty matrix with the same samples
+      lin_bks_counts <- data.table::copy(ccp_counts_dt)
+    } else if (merge_lin_bks) {
       ## merge also the linear counts
       ## N.B. this might require to compute the linear counts for circRNAs not
       ## detected in the sample (but detected in other samples)
@@ -958,6 +999,14 @@ combine_ccp2_runs <-
             )
           }
         }
+
+        ## samples without circRNAs were not counted: NA
+        if (merge_circs) {
+          not_counted <- setdiff(samples, colnames(lin_bks_counts))
+          if (length(not_counted) > 0)
+            lin_bks_counts[, (not_counted) := NA_integer_]
+          data.table::setcolorder(lin_bks_counts, c("circ_id", samples))
+        }
       } else if (!merge_circs) {
         ## "junction": counted at the end by add_lin_bks_counts()
         ## (see R/bks_linear_counts.R)
@@ -986,7 +1035,7 @@ combine_ccp2_runs <-
     ## -------- count the linear fragments on the backsplice ends -------- ##
     ## stored per-project counts are recycled (if recycle_existing_lincount)
     ## and only the missing circRNA x sample pairs are counted
-    if (merge_lin_bks && lin_count_method == "junction")
+    if (merge_lin_bks && lin_count_method == "junction" && !no_reliable)
       res <- add_lin_bks_counts(res, files,
                                 cpus = cpus,
                                 strand_specific = strand_specific,

@@ -1,5 +1,11 @@
 # ccp2tools (development version)
 
+* `combine_ccp2_runs()` keeps the samples without reliable circRNAs: they were
+  silently missing from `circ_read_count_mt` and `lin_read_count_mt`. They now
+  have 0 backsplice reads, and their own linear counts. When no sample has
+  reliable circRNAs it returns empty matrices instead of an error. With
+  `groups`, the read statistics of a sample are no longer `NA` when one of its
+  splits has no circRNAs. Test: `tests/test_empty_samples.R`.
 * Documented every function argument and dropped a broken link to
   `rtracklayer::import()`: `R CMD check` no longer gives WARNINGs, so the
   GitHub R-CMD-check workflow passes again.
