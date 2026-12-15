@@ -1,4 +1,4 @@
-# ccp2tools (development version)
+# ccp2tools 0.3.1
 
 * `merge_ccp_counts()` and `combine_ccp2_runs()`: the strand of the circRNAs
   found on both strands is now chosen once, from the reads and methods of all
@@ -15,8 +15,7 @@
   `groups`, the read statistics of a sample are no longer `NA` when one of its
   splits has no circRNAs. Test: `tests/test_empty_samples.R`.
 * Documented every function argument and dropped a broken link to
-  `rtracklayer::import()`: `R CMD check` no longer gives WARNINGs, so the
-  GitHub R-CMD-check workflow passes again.
+  `rtracklayer::import()`: `R CMD check` no longer gives WARNINGs.
 
 # ccp2tools 0.3.0
 
