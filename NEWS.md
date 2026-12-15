@@ -1,3 +1,5 @@
+# ccp2tools (development version)
+
 # ccp2tools 0.3.1
 
 * `merge_ccp_counts()` and `combine_ccp2_runs()`: the strand of the circRNAs
