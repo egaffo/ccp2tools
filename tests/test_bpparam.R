@@ -41,18 +41,18 @@ backend <- function(...) {
 }
 
 check("auto, 101 samples, SLURM available: SLURM jobs",
-      backend("auto", workers = 4, n_samples = 101) == "BatchtoolsParam")
+      backend("auto", workers = 2, n_samples = 101) == "BatchtoolsParam")
 check("auto, 100 samples, SLURM available: forked processes",
-      backend("auto", workers = 4, n_samples = 100) == "MulticoreParam")
+      backend("auto", workers = 2, n_samples = 100) == "MulticoreParam")
 check("auto, sample number not given: forked processes",
-      backend("auto", workers = 4) == "MulticoreParam")
+      backend("auto", workers = 2) == "MulticoreParam")
 check("auto, 1 worker, 500 samples: serial",
       backend("auto", workers = 1, n_samples = 500) == "SerialParam")
 check("explicit slurm, 2 samples: SLURM jobs",
-      backend("slurm", workers = 4, n_samples = 2) == "BatchtoolsParam")
+      backend("slurm", workers = 2, n_samples = 2) == "BatchtoolsParam")
 Sys.setenv(SLURM_JOB_ID = "1", SLURM_CPUS_PER_TASK = "2")
 check("auto inside a SLURM job, 500 samples: forked processes",
-      backend("auto", workers = 4, n_samples = 500) == "MulticoreParam")
+      backend("auto", workers = 2, n_samples = 500) == "MulticoreParam")
 Sys.unsetenv(c("SLURM_JOB_ID", "SLURM_CPUS_PER_TASK"))
 
 ## the counting functions pass their number of BAM files: 2 BAM files with
