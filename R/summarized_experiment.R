@@ -97,7 +97,8 @@
   h <- match(circ_ids, hosts$circ_id)
   
   ## TODO: check circ_id format (strand?) parses as intended
-  rr <- GenomicRanges::GRanges(circ_ids)
+  ## "." (strand not resolved by merge_ccp_counts()) is "*" in GRanges
+  rr <- GenomicRanges::GRanges(sub(":\\.$", ":*", circ_ids))
   names(rr) <- circ_ids
   S4Vectors::mcols(rr) <- S4Vectors::DataFrame(host_gene_id   = hosts$gene_id[h],
                                                host_gene_name = hosts$gene_name[h])

@@ -26,7 +26,8 @@ A \code{data.table} with the following columns:
 in a bar-separated list, alphanumerically sorted.
 Example: \code{"CIRCexplorer2_bwa|ciri_out|dcc"}.
 \item \code{circ_id}: circRNA identifier composed as \code{chr:start-end:strand}.
-\item \code{strand_pattern}: A string representing the number of reads and methods according to their strand(s).
+\item \code{strand_pattern}: For the circRNAs found on both strands, a string representing the number of reads
+and methods of each strand, in all the samples together; the strand was chosen from it.
 See also \link[ccp2tools:guess_strand]{guess_strand}.
 }
 }

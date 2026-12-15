@@ -1,5 +1,13 @@
 # ccp2tools (development version)
 
+* `merge_ccp_counts()` and `combine_ccp2_runs()`: the strand of the circRNAs
+  found on both strands is now chosen once, from the reads and methods of all
+  the samples. It was chosen in each sample, so that a circRNA could have
+  different strands in different samples, that is, two rows in the count
+  matrix. It was also left unresolved when only one circRNA was ambiguous.
+  Test: `tests/test_strand_ambiguity.R`.
+* `to_summarized_experiment()` no longer stops on circRNAs with an unresolved
+  strand (`.`).
 * `combine_ccp2_runs()` keeps the samples without reliable circRNAs: they were
   silently missing from `circ_read_count_mt` and `lin_read_count_mt`. They now
   have 0 backsplice reads, and their own linear counts. When no sample has

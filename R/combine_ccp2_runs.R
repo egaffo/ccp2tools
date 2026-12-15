@@ -140,7 +140,8 @@ guess_strand <- function(strand_pattern, circ_methods = NULL) {
 #'         in a bar-separated list, alphanumerically sorted.
 #'         Example: \code{"CIRCexplorer2_bwa|ciri_out|dcc"}.
 #'   \item \code{circ_id}: circRNA identifier composed as \code{chr:start-end:strand}.
-#'   \item \code{strand_pattern}: A string representing the number of reads and methods according to their strand(s).
+#'   \item \code{strand_pattern}: For the circRNAs found on both strands, a string representing the number of reads
+#'         and methods of each strand, in all the samples together; the strand was chosen from it.
 #'         See also \link[ccp2tools:guess_strand]{guess_strand}.
 #' }
 #' @export
@@ -211,16 +212,13 @@ merge_ccp_counts <- function(files, groups = NULL) {
 
   ccp_counts[, circ_id := paste0(chr, ":", start, "-", end)]
 
-  ## check strandedness inconsistencies and fix
-  ## check if any circ_id has two strands
+  ## check strandedness inconsistencies and fix: the strand of a circRNA must
+  ## be the same in all the samples
   ambig_strnd_candidates <-
-    ccp_counts[, .N,
-               by = .(sample_id, circ_id,
-                      strand)][, .N,
-                               by = .(sample_id,
-                                      circ_id)][N > 1, unique(circ_id)]
+    ccp_counts[, .(n_strands = data.table::uniqueN(strand)),
+               by = circ_id][n_strands > 1, circ_id]
 
-  if (length(ambig_strnd_candidates) > 1) {
+  if (length(ambig_strnd_candidates) > 0) {
     message(
       "Found ",
       length(ambig_strnd_candidates),
@@ -228,6 +226,29 @@ merge_ccp_counts <- function(files, groups = NULL) {
     )
 
     message("Trying to fix ambiguous strand circRNAs...")
+
+    ambig_counts <- ccp_counts[circ_id %in% ambig_strnd_candidates]
+
+    ## choose the strand from the reads and methods of all the samples
+    ## (the two strands with most reads first, as guess_strand() compares two)
+    strand_evidence <-
+      ambig_counts[, .(
+        read.count = sum(read.count),
+        n_methods = data.table::uniqueN(unlist(strsplit(circ_methods, "|",
+                                                        fixed = TRUE))),
+        circ_methods = paste0(sort(unique(unlist(strsplit(circ_methods, "|",
+                                                          fixed = TRUE)))),
+                              collapse = "|")
+      ), by = .(circ_id, strand)][order(circ_id, -read.count, -n_methods,
+                                        strand)]
+    guessed_strand <-
+      strand_evidence[, .(
+        strand_pattern = paste0(strand, "_", read.count, "_", n_methods,
+                                collapse = "|"),
+        circ_methods = paste0(circ_methods, collapse = "@")
+      ), by = circ_id]
+    guessed_strand[, strand := guess_strand(strand_pattern, circ_methods),
+                   by = circ_id]
 
     circ_reads <-
       data.table::rbindlist(sapply(
@@ -239,9 +260,7 @@ merge_ccp_counts <- function(files, groups = NULL) {
         simplify = FALSE
       ))[, circ_id := paste0(chr, ":",
                              start,
-                             "-", end),
-         by = .(chr, start,
-                end)][circ_id %in% ambig_strnd_candidates]
+                             "-", end)][circ_id %in% ambig_strnd_candidates]
 
     if (!is.null(groups)) {
       ## merge sample chunks
@@ -254,55 +273,34 @@ merge_ccp_counts <- function(files, groups = NULL) {
         )[, Chunk := NULL][]
     }
 
-    ## count read fragments irrespective of the alignment strand
+    ## in each sample, count the read fragments irrespective of the alignment
+    ## strand: a fragment can be reported on both strands
     uns_frags_count <-
-      circ_reads[, .N, by = .(sample_id, circ_id,
-                              read_id)][, .(frag.count = .N),
-                                        by = .(sample_id, circ_id)]
+      circ_reads[, .(read.count = data.table::uniqueN(read_id)),
+                 by = .(sample_id, circ_id)]
 
-    ## compare the actual number of fragments with the sum of the number of
-    ## reads from different strands.
+    ## methods of both strands, in each sample
     fixed_strand <-
-      merge(ccp_counts[circ_id %in% ambig_strnd_candidates,
-                       .(
-                         read.count = sum(read.count),
-                         n_methods = length(unique(unlist(
-                           strsplit(paste0(circ_methods,
-                                           collapse = "|"),
-                                    "\\|")
-                         ))),
-                         circ_methods = paste0(circ_methods, collapse = "@"),
-                         strand_pattern = paste0(strand, "_", read.count, "_",
-                                                 n_methods, collapse = "|")
-                       ),
-                       by = .(sample_id, circ_id)],
-            uns_frags_count,
-            by = c("sample_id",
-                   "circ_id"))[, .(
-                     strand = guess_strand(strand_pattern,
-                                           circ_methods),
-                     strand_pattern,
-                     circ_methods = paste0(sort(unique(
-                       unlist(strsplit(circ_methods,
-                                       "\\|"))
-                     )),
-                     collapse = "|")
-                   ),
-                   by = .(read.count = frag.count,
-                          sample_id,
-                          circ_id,
-                          n_methods)]
+      ambig_counts[, .(Methods = list(sort(unique(
+        unlist(strsplit(circ_methods, "|", fixed = TRUE))
+      )))),
+      by = .(sample_id, chr, start, end, circ_id)]
+    fixed_strand[, `:=`(
+      n_methods = lengths(Methods),
+      circ_methods = vapply(Methods, paste0, character(1), collapse = "|")
+    )][, Methods := NULL]
+
+    fixed_strand <- merge(fixed_strand, uns_frags_count,
+                          by = c("sample_id", "circ_id"))
+    fixed_strand <- merge(fixed_strand,
+                          guessed_strand[, .(circ_id, strand, strand_pattern)],
+                          by = "circ_id")
 
     message(
       "Resolved ambiguous strand of ",
-      length(ambig_strnd_candidates) -
-        length(fixed_strand[strand == ".", unique(circ_id)]),
+      nrow(guessed_strand[strand != "."]),
       " circRNAs."
     )
-
-    fixed_strand[, c("chr", "start",
-                     "end") := data.table::tstrsplit(circ_id, ":|-"),
-                 by = circ_id]
 
     ccp_counts <-
       data.table::rbindlist(list(ccp_counts[!circ_id %in%
