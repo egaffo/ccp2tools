@@ -1,4 +1,4 @@
-# ccp2tools (development version)
+# ccp2tools 0.3.2
 
 * Removed `remove_batch_effect_betabin()`, `remove_batch_effect_binomial()`,
   `remove_batch_effect_quasibin()` and `fit_quasibinomial()`: they are kept
