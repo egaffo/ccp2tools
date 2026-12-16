@@ -23,6 +23,7 @@ Imports:
     GenomicRanges,
     rtracklayer,
     BiocParallel,
+    aod,
     SummarizedExperiment,
     S4Vectors,
     utils,

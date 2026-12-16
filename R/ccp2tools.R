@@ -532,7 +532,6 @@ filter_findcirc_res <- function(input,
 #' @param keep_mates Whether to include /1 or /2 in read names to distinguish
 #' read mates
 #' @import data.table
-#' @importFrom stats median
 filter_segemehl	<- function(input,
                                trns_file = NULL,
                                min_qual = "median_10",
@@ -1808,7 +1807,6 @@ get_bks_reads_findcirc <- function(sites_reads = "sites.reads",
 #' @return
 #' @export
 #' @import data.table
-#' @importFrom stats median
 #'
 #' @examples
 get_circompara_counts <- function(input = "circular.reads.bed.gz.txt",
