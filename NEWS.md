@@ -1,11 +1,5 @@
 # ccp2tools (development version)
 
-* Removed `remove_batch_effect_betabin()`, `remove_batch_effect_binomial()`,
-  `remove_batch_effect_quasibin()` and `fit_quasibinomial()`: they are kept
-  for further development in the `feature/remove_batch_effect` branch. The
-  packages car and boot, and the many packages car depends on, are no longer
-  needed.
-
 # ccp2tools 0.3.1
 
 * `merge_ccp_counts()` and `combine_ccp2_runs()`: the strand of the circRNAs

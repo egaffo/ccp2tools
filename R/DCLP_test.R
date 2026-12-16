@@ -58,7 +58,7 @@ test_betabin <-
 #'
 #' @return a named vector of P-values
 #' @importFrom BiocParallel bplapply
-#' @importFrom stats as.formula median setNames
+#' @importFrom stats setNames
 #'
 #' @export
 #' 
