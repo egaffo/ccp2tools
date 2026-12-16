@@ -5,6 +5,9 @@
   for further development in the `feature/remove_batch_effect` branch. The
   packages car and boot, and the many packages car depends on, are no longer
   needed.
+* Removed `DCLP_test()` and `test_betabin()`: they are kept for further
+  development in the `feature/DCLP_test` branch. The package aod is no longer
+  needed.
 
 # ccp2tools 0.3.1
 
