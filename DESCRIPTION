@@ -11,8 +11,6 @@ Encoding: UTF-8
 LazyData: true
 biocViews:
 Imports:
-    car,
-    boot,
     stats,
     data.table,
     R.utils,
