@@ -1,5 +1,9 @@
 # ccp2tools (development version)
 
+* Removed `DCLP_test()` and `test_betabin()`: they are kept for further
+  development in the `feature/DCLP_test` branch. The package aod is no longer
+  needed.
+
 # ccp2tools 0.3.1
 
 * `merge_ccp_counts()` and `combine_ccp2_runs()`: the strand of the circRNAs
