@@ -164,4 +164,15 @@ stopifnot(inherits(try(count_bks_linear_reads("chr1_1000_2000", bam_files,
                                               scheduler = "serial",
                                               verbose = FALSE),
                        silent = TRUE), "try-error"))
+## matching key of stored counts: strand only for stranded libraries;
+## named by and in the order of the input, duplicates kept
+k0 <- lin_bks_key(c(C2, C1, C3, C1), 0L)
+k2 <- lin_bks_key(c(C2, C1, C3, C1), 2L)
+stopifnot(identical(unname(k0), c("chr1:1000-2000", "chr1:1000-2000",
+                                  paste0(hla, ":500-800"), "chr1:1000-2000")),
+          identical(names(k0), c(C2, C1, C3, C1)),
+          identical(unname(k2), c(C2, C1, C3, C1)),
+          identical(ccp2tools:::.lin_key(circ_ids, 0L),
+                    lin_bks_key(circ_ids, 0L)))
+
 message("test_bks_linear_counts.R: all checks passed")

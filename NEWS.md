@@ -1,5 +1,9 @@
 # ccp2tools (development version)
 
+* New exported `lin_bks_key()`: the key that matches circRNA IDs to stored
+  linear backsplice-end counts (coordinates, plus the strand for stranded
+  libraries). It was the internal `.lin_key()`, which is kept as an alias.
+
 # ccp2tools 0.3.2
 
 * Removed `remove_batch_effect_betabin()`, `remove_batch_effect_binomial()`,

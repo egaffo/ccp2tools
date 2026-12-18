@@ -455,19 +455,36 @@ read_lin_bks_counts <- function(
     [, file := f]), use.names = TRUE, fill = TRUE)
 }
 
-#' Matching key of circRNA IDs for recycled counts
+#' Matching key of circRNA IDs for linear backsplice-end counts
 #'
-#' Coordinates only when the library is unstranded (counts do not depend on
-#' the circRNA strand, which combine_ccp2_runs() may re-assign); coordinates
-#' and strand otherwise.
-#' @noRd
-.lin_key <- function(circ_ids, strand_specific) {
+#' The key used to match circRNAs to stored linear counts (see
+#' [read_lin_bks_counts()] and `recycle` in [compute_lin_bks_counts()]):
+#' the coordinates only when the library is unstranded, because the counts do
+#' not depend on the circRNA strand, which [combine_ccp2_runs()] may
+#' re-assign; coordinates and strand otherwise.
+#'
+#' @param circ_ids circRNA IDs, *chr:start-end* or *chr:start-end:strand*
+#'   (BED coordinates).
+#' @param strand_specific Library strandedness, as in featureCounts: 0
+#'   unstranded, 1 forward, 2 reverse.
+#' @returns A character vector of keys, *chr:start-end* or
+#'   *chr:start-end:strand*, named by and in the order of `circ_ids`.
+#' @seealso [compute_lin_bks_counts()], [read_lin_bks_counts()]
+#' @examples
+#' lin_bks_key(c("chr1:1000-2000:+", "chr1:1000-2000:-"), 0)
+#' lin_bks_key(c("chr1:1000-2000:+", "chr1:1000-2000:-"), 2)
+#' @export
+lin_bks_key <- function(circ_ids, strand_specific = 0L) {
   pc <- parse_circ_ids(circ_ids)   # unique IDs
   key <- paste0(pc$chr, ":", pc$start0, "-", pc$end)
   if (strand_specific > 0L)
     key <- paste0(key, ":", pc$strand)
   stats::setNames(key, pc$circ_id)[as.character(circ_ids)]
 }
+
+## Former internal name, called as ccp2tools:::.lin_key by ccp2_nf with
+## ccp2tools <= 0.3.2
+.lin_key <- lin_bks_key
 
 ## ---- CirComPara2 projects -------------------------------------------------
 
